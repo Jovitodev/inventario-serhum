@@ -1247,11 +1247,26 @@ Setor de Tecnologia da Informação – Serhum`;
       <div class="invite-btns">
         <a class="btn primary" href="${esc(gmail)}" target="_blank" rel="noopener"><i data-lucide="mail"></i> Abrir no Gmail</a>
         <a class="btn ghost" href="${esc(outlook)}" target="_blank" rel="noopener"><i data-lucide="mail"></i> Outlook</a>
+        <button class="btn ghost" data-eml><i data-lucide="monitor"></i> Outlook do computador</button>
         <a class="btn ghost" href="${esc(mailto)}"><i data-lucide="app-window"></i> App de e-mail</a>
         <button class="btn ghost" data-copy-inv><i data-lucide="copy"></i> Copiar mensagem</button>
       </div>
       <p class="muted" style="font-size:12.5px">O e-mail abre pronto, com o link do site. É só clicar em enviar.</p>
     </div>`);
+  $('[data-eml]', m).onclick = () => {
+    // Arquivo .eml marcado como rascunho (X-Unsent): o Outlook do computador abre como mensagem nova, pronta para enviar.
+    const b64 = s => { const by = new TextEncoder().encode(s); let bin = ''; by.forEach(c => bin += String.fromCharCode(c)); return btoa(bin); };
+    const lines = b64(body.replace(/\r?\n/g, '\r\n')).match(/.{1,76}/g).join('\r\n');
+    const eml = ['To: ' + a.email, 'Subject: =?UTF-8?B?' + b64(subject) + '?=', 'X-Unsent: 1', 'MIME-Version: 1.0',
+      'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', lines, ''].join('\r\n');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([eml], { type: 'message/rfc822' }));
+    link.download = 'Convite - ' + (nome || a.email).replace(/[\\/:*?"<>|]/g, '') + '.eml';
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+    toast('info', 'Convite baixado', 'Abra o arquivo baixado: ele abre no Outlook pronto para enviar.');
+    setTimeout(closeModal, 300);
+  };
   $('[data-copy-inv]', m).onclick = async () => { await navigator.clipboard.writeText(body); toast('info', 'Mensagem copiada', 'Cole no e-mail ou no WhatsApp.'); };
   $$('.invite-btns a', m).forEach(l => l.addEventListener('click', () => setTimeout(closeModal, 300)));
 }
