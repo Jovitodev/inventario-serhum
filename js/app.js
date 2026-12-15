@@ -1039,7 +1039,7 @@ $('#globalSearch').addEventListener('input', debounce(e => {
 }, 250));
 const applyTheme = t => {
   document.documentElement.dataset.theme = t; localStorage.setItem('inv-theme', t);
-  $('#themeBtn').innerHTML = `<i data-lucide="${t === 'dark' ? 'sun' : 'moon'}"></i><span>${t === 'dark' ? 'Tema claro' : 'Tema escuro'}</span>`; icons();
+  $('#themeBtn').innerHTML = `<i data-lucide="${t === 'dark' ? 'sun' : 'moon'}"></i>`; $('#themeBtn').title = t === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'; icons();
 };
 $('#themeBtn').onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
 applyTheme(localStorage.getItem('inv-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));

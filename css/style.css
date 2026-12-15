@@ -133,10 +133,10 @@ textarea.input { min-height: 80px; resize: vertical; }
 .side-search kbd { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); font: 600 10.5px Inter, sans-serif; color: #8a8db0; border: 1px solid rgba(255,255,255,.12); border-radius: 5px; padding: 2px 5px; pointer-events: none; }
 .side-new { margin: 0 2px 20px; width: auto; }
 .side-label { display: block; padding: 0 12px 8px; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #6c6f92; }
-.side-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 12px 0; }
-.side-tools button { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 9px 8px; border-radius: 10px; font-size: 12.5px; font-weight: 600; color: #a5a8c6; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.06); transition: .2s; white-space: nowrap; }
+.side-tools { display: flex; gap: 6px; margin: 12px 2px; }
+.side-tools button { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; font-size: 12.5px; font-weight: 600; color: #a5a8c6; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.06); transition: .2s; white-space: nowrap; }
 .side-tools button:hover { color: #fff; background: rgba(255,255,255,.08); }
-.side-tools svg { width: 15px; height: 15px; }
+.side-tools svg { width: 17px; height: 17px; }
 .menu-fab { position: fixed; top: 14px; left: 14px; z-index: 24; width: 42px; height: 42px; border-radius: 12px; place-items: center; color: #fff; background: linear-gradient(135deg, var(--primary), var(--primary-2)); box-shadow: 0 6px 18px rgba(91,91,240,.4); }
 .sidebar nav { display: grid; gap: 4px; flex: 1; align-content: start; }
 .sidebar nav a { position: relative; display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 10px; font-weight: 500; transition: .2s; }
