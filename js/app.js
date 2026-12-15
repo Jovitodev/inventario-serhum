@@ -44,9 +44,9 @@ const FIELDS = [
 /* ================= Estado ================= */
 const state = {
   user: null, me: null,
-  devices: [], admins: [], history: [],
+  devices: [], admins: [], history: [], salas: [],
   view: 'table',
-  filters: { q: '', tipo: '', status: '', marca: '', so: '', ram: '', flag: '' },
+  filters: { q: '', tipo: '', status: '', marca: '', so: '', ram: '', flag: '', sala: '' },
   sort: { k: 'patrimonio', dir: 1 },
   kanbanTipo: '', kanbanQ: '',
   probTab: 'defeitos',
@@ -249,11 +249,13 @@ async function enterApp() {
 
 /* ================= Dados ================= */
 async function loadAll() {
-  const [d, a] = await Promise.all([
+  const [d, a, s] = await Promise.all([
     sb.from('inv_devices').select('*'),
     sb.from('inv_admins').select('*').order('created_at'),
+    sb.from('inv_salas').select('*').order('nome'),
   ]);
   if (d.error) toast('error', 'Erro ao carregar dispositivos', d.error.message);
+  state.salas = s.data || [];
   state.devices = (d.data || []).sort((x, y) => patNum(x.patrimonio) - patNum(y.patrimonio) || x.patrimonio.localeCompare(y.patrimonio));
   state.admins = a.data || [];
   updateBadges();
@@ -269,11 +271,14 @@ function updateBadges() {
   $('#navCount').textContent = state.devices.length || '';
   const p = state.devices.filter(hasDefect).length;
   $('#navProblems').textContent = p || '';
+  $('#navSalas').textContent = state.salas.length || '';
 }
+const salaName = id => state.salas.find(s => s.id === id)?.nome || '';
+const sortSalas = () => state.salas.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
 const uniq = k => [...new Set(state.devices.map(d => (d[k] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
 
 /* ================= Router ================= */
-const routes = { dashboard: renderDashboard, dispositivos: renderDevices, kanban: renderKanban, problemas: renderProblems, historico: renderHistory, admins: renderAdmins };
+const routes = { dashboard: renderDashboard, dispositivos: renderDevices, kanban: renderKanban, salas: renderSalas, problemas: renderProblems, historico: renderHistory, admins: renderAdmins };
 function route() {
   if (!booted) return;
   const r = (location.hash.replace('#/', '') || 'dashboard').split('?')[0];
@@ -284,7 +289,7 @@ function route() {
   fn(v); icons();
 }
 window.addEventListener('hashchange', route);
-const go = (r, filters) => { if (filters) Object.assign(state.filters, { q: '', tipo: '', status: '', marca: '', so: '', ram: '', flag: '' }, filters); location.hash = '#/' + r; if (location.hash === '#/' + r) route(); };
+const go = (r, filters) => { if (filters) Object.assign(state.filters, { q: '', tipo: '', status: '', marca: '', so: '', ram: '', flag: '', sala: '' }, filters); location.hash = '#/' + r; if (location.hash === '#/' + r) route(); };
 
 /* ================= Dashboard ================= */
 function renderDashboard(v) {
@@ -357,6 +362,8 @@ function filtered() {
     if (f.marca && (d.marca || '').trim() !== f.marca) return false;
     if (f.so && (d.so || '').trim() !== f.so) return false;
     if (f.ram && (d.ram || '').trim() !== f.ram) return false;
+    if (f.sala === '__none' && d.sala_id) return false;
+    if (f.sala && f.sala !== '__none' && d.sala_id !== f.sala) return false;
     if (f.flag === 'defeito' && !hasDefect(d)) return false;
     if (f.flag === 'ok' && (hasDefect(d) || issuesOf(d).length)) return false;
     if (f.flag === 'inconsistente' && !issuesOf(d).length) return false;
@@ -393,6 +400,7 @@ function renderDevices(v) {
       <select class="input" data-f="marca">${opt(uniq('marca'), f.marca, 'Todas as marcas')}</select>
       <select class="input" data-f="so">${opt(uniq('so'), f.so, 'Todos os SO')}</select>
       <select class="input" data-f="ram">${opt(uniq('ram'), f.ram, 'Toda RAM')}</select>
+      <select class="input" data-f="sala"><option value="">Todas as salas</option><option value="__none" ${f.sala === '__none' ? 'selected' : ''}>Sem sala</option>${state.salas.map(s => `<option value="${s.id}" ${f.sala === s.id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select>
       <select class="input" data-f="flag">
         <option value="">Qualquer condição</option>
         <option value="ok" ${f.flag === 'ok' ? 'selected' : ''}>✅ Sem problemas</option>
@@ -432,7 +440,7 @@ function tableHTML(list) {
     return `<tr data-id="${d.id}" style="animation-delay:${Math.min(i, 25) * 15}ms">
       <td><div class="pat">${tipoIcon(d.tipo)}${esc(d.patrimonio)}</div></td>
       <td><b>${esc(d.marca || '—')}</b><div class="cell-sub">${esc(d.modelo || '')}</div></td>
-      <td class="wrap">${d.utilizador ? esc(d.utilizador) : `<span class="muted">${esc(d.setor || '—')}</span>`}</td>
+      <td class="wrap">${d.utilizador ? esc(d.utilizador) : `<span class="muted">${esc(d.setor || '—')}</span>`}${d.sala_id ? `<div class="cell-sub"><i data-lucide="door-open" style="width:12px;height:12px;vertical-align:-2px"></i> ${esc(salaName(d.sala_id))}</div>` : ''}</td>
       <td>${statusBadge(d.status)}</td>
       <td class="wrap">${d.tipo === 'celular' ? `${esc(d.armazenamento || '—')}<div class="cell-sub">${esc(d.operadora || '')} ${esc(d.linha || '')}</div>` : `${esc(d.ram || '—')} · ${esc(d.armazenamento || '—')}<div class="cell-sub">${esc(d.velocidade || '')} ${d.slots ? '· ' + esc(d.slots) : ''}</div>`}</td>
       <td>${secretHTML(d.senha)}</td>
@@ -493,7 +501,7 @@ async function showDevice(id) {
       ${hasDefect(d) ? `<div class="alert red"><i data-lucide="wrench"></i><div><b>Defeito registrado</b><br>${esc(d.defeitos)}</div></div>` : ''}
       ${iss.length ? `<div class="alert amber"><i data-lucide="file-warning"></i><div><b>Verifique os dados</b><ul>${iss.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div></div>` : ''}
       ${!hasDefect(d) && !iss.length ? `<div class="alert" style="background:var(--green-soft);color:var(--green)"><i data-lucide="shield-check"></i><b>Tudo certo com este dispositivo</b></div>` : ''}
-      <div class="drawer-section"><h4>Responsável</h4><div class="kv">${kv('Utilizador', esc(d.utilizador))}${kv('Setor / Local', esc(d.setor))}</div></div>
+      <div class="drawer-section"><h4>Responsável</h4><div class="kv">${kv('Utilizador', esc(d.utilizador))}${kv('Setor / Local', esc(d.setor))}${kv('Sala', esc(salaName(d.sala_id)))}${kv('Líder da sala', esc(state.salas.find(s => s.id === d.sala_id)?.lider))}</div></div>
       <div class="drawer-section"><h4>Identificação</h4><div class="kv">${kv('Nº de série', esc(d.serial))}${kv('Sistema', esc(d.so))}${kv('Senha / PIN', d.senha ? secretHTML(d.senha) : '')}${kv('Valor', money(d.valor))}</div></div>
       ${d.tipo === 'notebook'
         ? `<div class="drawer-section"><h4>Hardware</h4><div class="kv">${kv('Memória RAM', esc(d.ram))}${kv('Velocidade', esc(d.velocidade))}${kv('Slots usados', esc(d.slots))}${kv('Armazenamento', esc(d.armazenamento))}</div></div>`
@@ -537,6 +545,8 @@ function deviceForm(d = null) {
         <div class="status-pick">${Object.entries(STATUS).map(([k, s]) => `<label style="color:${s.hex}"><input type="radio" name="status" value="${k}" ${d.status === k ? 'checked' : ''}><i style="background:${s.hex}"></i><span style="color:var(--text)">${s.label}</span></label>`).join('')}</div>
         <div class="form-section">Dados do dispositivo</div>
         ${FIELDS.map(fieldHTML).join('')}
+        <div class="form-section">Localização</div>
+        <label class="field span-3"><span>Sala</span><select class="input" name="sala_id"><option value="">— Sem sala —</option>${state.salas.map(s => `<option value="${s.id}" ${d.sala_id === s.id ? 'selected' : ''}>${esc(s.nome)}${s.lider ? ' · ' + esc(s.lider) : ''}</option>`).join('')}</select></label>
         <div class="form-section">Condição</div>
         <label class="field span-3"><span>Defeitos / pendências <small class="muted">(deixe vazio se estiver tudo OK)</small></span><input class="input" name="defeitos" value="${esc(d.defeitos)}" placeholder="Ex.: SEM CARREGADOR, DEFEITO NA TELA…"></label>
         <label class="field span-3"><span>Observações</span><textarea class="input" name="observacoes">${esc(d.observacoes)}</textarea></label>
@@ -670,6 +680,139 @@ function promptBox(title, text, list = []) {
   });
 }
 
+/* ================= Salas ================= */
+let salaQ = '';
+function renderSalas(v) {
+  const semSala = state.devices.filter(d => !d.sala_id && d.status !== 'baixa').length;
+  const q = norm(salaQ);
+  const salas = state.salas.filter(s => !q || norm(s.nome + ' ' + (s.lider || '')).includes(q));
+  v.innerHTML = `
+    <div class="page-head"><div><h1>Salas</h1><p>Organize os dispositivos por sala e líder responsável</p></div>
+      <div class="actions"><button class="btn primary" id="addSala"><i data-lucide="plus"></i> Nova sala</button></div></div>
+    ${state.salas.length ? `<div class="card toolbar">
+      <div class="search-local"><i data-lucide="search"></i><input class="input" id="sq" placeholder="Buscar sala ou líder…" value="${esc(salaQ)}"></div>
+      <button class="chip" id="semSala"><i data-lucide="package-open"></i>${semSala} dispositivo(s) sem sala</button>
+    </div>` : ''}
+    ${!state.salas.length ? `<div class="card empty"><div class="kpi-icon c-primary"><i data-lucide="door-open"></i></div><b>Nenhuma sala cadastrada</b><span>Cadastre as salas com o nome e o líder responsável e depois vincule os notebooks.</span><button class="btn primary" id="addSala2" style="margin-top:6px"><i data-lucide="plus"></i> Cadastrar primeira sala</button></div>`
+    : !salas.length ? `<div class="card empty"><div class="kpi-icon c-gray"><i data-lucide="search-x"></i></div><b>Nenhuma sala encontrada</b></div>`
+    : `<div class="sala-grid">${salas.map((s, i) => {
+      const devs = state.devices.filter(d => d.sala_id === s.id);
+      const prob = devs.filter(d => hasDefect(d)).length;
+      return `<div class="card sala-card" data-sala="${s.id}" style="animation-delay:${Math.min(i, 20) * 50}ms">
+        <div class="sala-head">
+          <div class="kpi-icon c-primary"><i data-lucide="door-open"></i></div>
+          <div class="sala-title"><b>${esc(s.nome)}</b><small><i data-lucide="user-round"></i>${s.lider ? esc(s.lider) : '<span class="muted">Sem líder definido</span>'}</small></div>
+          <div class="sala-menu"><button class="icon-btn" data-edit-sala title="Editar sala"><i data-lucide="pencil"></i></button><button class="icon-btn danger" data-del-sala title="Excluir sala"><i data-lucide="trash-2"></i></button></div>
+        </div>
+        <div class="sala-stats">
+          <span><i data-lucide="laptop"></i>${devs.filter(d => d.tipo === 'notebook').length} notebook(s)</span>
+          ${devs.some(d => d.tipo === 'celular') ? `<span><i data-lucide="smartphone"></i>${devs.filter(d => d.tipo === 'celular').length} celular(es)</span>` : ''}
+          ${prob ? `<span class="c-red"><i data-lucide="wrench"></i>${prob} com defeito</span>` : ''}
+        </div>
+        <div class="sala-devs">${devs.length ? devs.map(d => `<div class="sala-dev ${hasDefect(d) ? 'bad' : ''}" data-dev="${d.id}" title="${esc(d.marca || '')} ${esc(d.modelo || '')}">
+            <i data-lucide="${TIPO[d.tipo].icon}"></i><b>${esc(d.patrimonio)}</b><small>${esc(d.utilizador || STATUS[d.status].label)}</small>
+            <button data-unlink title="Desvincular da sala"><i data-lucide="x"></i></button></div>`).join('')
+          : '<p class="muted sala-empty">Nenhum dispositivo vinculado ainda.</p>'}</div>
+        <button class="btn ghost sm block" data-link><i data-lucide="link"></i> Vincular dispositivos</button>
+      </div>`;
+    }).join('')}</div>`}`;
+  $('#addSala', v).onclick = () => salaForm();
+  $('#addSala2', v) && ($('#addSala2', v).onclick = () => salaForm());
+  $('#semSala', v) && ($('#semSala', v).onclick = () => go('dispositivos', { sala: '__none' }));
+  $('#sq', v) && ($('#sq', v).oninput = debounce(e => { salaQ = e.target.value; renderSalas(v); icons(); const i = $('#sq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 200));
+  $$('.sala-card', v).forEach(c => {
+    const id = c.dataset.sala;
+    $('[data-edit-sala]', c).onclick = () => salaForm(state.salas.find(s => s.id === id));
+    $('[data-del-sala]', c).onclick = () => deleteSala(id);
+    $('[data-link]', c).onclick = () => linkDevices(id);
+    $$('[data-dev]', c).forEach(el => el.onclick = async e => {
+      const did = el.dataset.dev;
+      if (e.target.closest('[data-unlink]')) {
+        el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.9)' }], { duration: 200, fill: 'forwards' });
+        if (await quickUpdate(did, { sala_id: null }, 'Desvinculado da sala')) setTimeout(route, 200);
+        return;
+      }
+      showDevice(did);
+    });
+  });
+}
+function salaForm(s = null) {
+  const isNew = !s;
+  const m = openModal(`
+    <div class="modal-head"><div class="kpi-icon c-primary"><i data-lucide="${isNew ? 'door-open' : 'pencil'}"></i></div><div><h2>${isNew ? 'Nova sala' : 'Editar sala'}</h2><p>Nome da sala e líder responsável</p></div><button class="icon-btn" data-close><i data-lucide="x"></i></button></div>
+    <form class="modal-body" id="salaF" style="display:grid;gap:14px">
+      <datalist id="dl-lideres">${[...new Set([...uniq('utilizador'), ...state.salas.map(x => x.lider).filter(Boolean)])].map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+      <label class="field"><span>Nome da sala <b>*</b></span><input class="input" name="nome" required placeholder="Ex.: Sala ADM/TI" value="${esc(s?.nome)}"></label>
+      <label class="field"><span>Líder responsável</span><input class="input" name="lider" list="dl-lideres" placeholder="Nome do líder" value="${esc(s?.lider)}"></label>
+    </form>
+    <div class="modal-foot"><button class="btn ghost" data-close>Cancelar</button><button class="btn primary" form="salaF"><i data-lucide="check"></i> ${isNew ? 'Cadastrar' : 'Salvar'}</button></div>`, 'sm');
+  $('#salaF', m).onsubmit = async e => {
+    e.preventDefault();
+    const row = { nome: e.target.nome.value.trim(), lider: e.target.lider.value.trim() || null };
+    if (!row.nome) return toast('warn', 'Informe o nome da sala');
+    if (state.salas.some(x => norm(x.nome) === norm(row.nome) && x.id !== s?.id)) return toast('error', 'Sala já existe', row.nome);
+    const res = isNew ? await sb.from('inv_salas').insert(row).select().single() : await sb.from('inv_salas').update(row).eq('id', s.id).select().single();
+    if (res.error) return toast('error', 'Erro ao salvar sala', res.error.message);
+    if (isNew) state.salas.push(res.data); else Object.assign(state.salas.find(x => x.id === s.id), res.data);
+    sortSalas(); updateBadges(); closeModal(); route();
+    toast('success', isNew ? 'Sala cadastrada' : 'Sala atualizada', row.nome);
+  };
+}
+async function deleteSala(id) {
+  const s = state.salas.find(x => x.id === id);
+  const n = state.devices.filter(d => d.sala_id === id).length;
+  const ok = await confirmBox({ title: `Excluir ${s.nome}?`, text: n ? `Os <b>${n}</b> dispositivo(s) desta sala continuam cadastrados, apenas ficarão <b>sem sala</b>.` : 'A sala está vazia.', ok: 'Excluir sala' });
+  if (!ok) return;
+  const { error } = await sb.from('inv_salas').delete().eq('id', id);
+  if (error) return toast('error', 'Erro ao excluir', error.message);
+  state.salas = state.salas.filter(x => x.id !== id);
+  state.devices.forEach(d => { if (d.sala_id === id) d.sala_id = null; });
+  updateBadges(); route(); toast('success', 'Sala excluída', s.nome);
+}
+function linkDevices(salaId) {
+  const sala = state.salas.find(s => s.id === salaId);
+  let q = '', onlyFree = true;
+  const selected = new Set(state.devices.filter(d => d.sala_id === salaId).map(d => d.id));
+  const m = openModal(`
+    <div class="modal-head"><div class="kpi-icon c-primary"><i data-lucide="link"></i></div><div><h2>Vincular à ${esc(sala.nome)}</h2><p>Marque os dispositivos que ficam nesta sala</p></div><button class="icon-btn" data-close><i data-lucide="x"></i></button></div>
+    <div class="modal-body">
+      <div class="link-tools"><div class="search-local input-icon"><i data-lucide="search"></i><input class="input" id="lq" placeholder="Buscar patrimônio, utilizador, modelo…"></div>
+        <label class="check"><input type="checkbox" id="lfree" checked> Só sem sala</label></div>
+      <div class="link-list" id="ll"></div>
+    </div>
+    <div class="modal-foot"><span class="muted" id="lcount" style="margin-right:auto;align-self:center"></span><button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="lsave"><i data-lucide="check"></i> Salvar vínculos</button></div>`);
+  const draw = () => {
+    const nq = norm(q);
+    const list = state.devices.filter(d => (!onlyFree || !d.sala_id || d.sala_id === salaId) && (!nq || norm([d.patrimonio, d.utilizador, d.marca, d.modelo, d.setor].join(' ')).includes(nq)));
+    $('#ll', m).innerHTML = list.length ? list.map(d => `<label class="link-item ${selected.has(d.id) ? 'on' : ''}">
+      <input type="checkbox" value="${d.id}" ${selected.has(d.id) ? 'checked' : ''}>
+      ${tipoIcon(d.tipo)}<div><b>${esc(d.patrimonio)}</b><small>${esc(d.marca || '')} ${esc(d.modelo || '')} · ${esc(d.utilizador || STATUS[d.status].label)}</small></div>
+      ${d.sala_id && d.sala_id !== salaId ? `<span class="tag c-amber">${esc(salaName(d.sala_id))}</span>` : ''}</label>`).join('')
+      : '<p class="muted" style="padding:20px;text-align:center">Nenhum dispositivo encontrado.</p>';
+    $$('input[type=checkbox]', $('#ll', m)).forEach(c => c.onchange = () => { c.checked ? selected.add(c.value) : selected.delete(c.value); c.closest('.link-item').classList.toggle('on', c.checked); count(); });
+    count(); icons();
+  };
+  const count = () => $('#lcount', m).textContent = `${selected.size} selecionado(s)`;
+  $('#lq', m).oninput = debounce(e => { q = e.target.value; draw(); }, 150);
+  $('#lfree', m).onchange = e => { onlyFree = e.target.checked; draw(); };
+  $('#lsave', m).onclick = async () => {
+    const before = new Set(state.devices.filter(d => d.sala_id === salaId).map(d => d.id));
+    const add = [...selected].filter(id => !before.has(id)), rem = [...before].filter(id => !selected.has(id));
+    if (!add.length && !rem.length) return closeModal();
+    const btn = $('#lsave', m); btn.disabled = true; btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Salvando…'; icons();
+    const ops = [];
+    if (add.length) ops.push(sb.from('inv_devices').update({ sala_id: salaId }).in('id', add));
+    if (rem.length) ops.push(sb.from('inv_devices').update({ sala_id: null }).in('id', rem));
+    const res = await Promise.all(ops); const err = res.find(r => r.error);
+    btn.disabled = false;
+    if (err) { btn.innerHTML = 'Tentar novamente'; return toast('error', 'Erro ao vincular', err.error.message); }
+    state.devices.forEach(d => { if (add.includes(d.id)) d.sala_id = salaId; if (rem.includes(d.id)) d.sala_id = null; });
+    closeModal(); route();
+    toast('success', 'Vínculos salvos', `${add.length} adicionado(s), ${rem.length} removido(s) em ${sala.nome}.`);
+  };
+  draw();
+}
+
 /* ================= Problemas ================= */
 function renderProblems(v) {
   const defects = state.devices.filter(hasDefect);
@@ -710,10 +853,10 @@ function renderProblems(v) {
 }
 
 /* ================= Histórico ================= */
-const FIELD_LABEL = Object.fromEntries([...FIELDS.map(f => [f.k, f.label]), ['status', 'Status'], ['tipo', 'Tipo'], ['defeitos', 'Defeitos'], ['observacoes', 'Observações']]);
+const FIELD_LABEL = Object.fromEntries([...FIELDS.map(f => [f.k, f.label]), ['status', 'Status'], ['tipo', 'Tipo'], ['defeitos', 'Defeitos'], ['observacoes', 'Observações'], ['sala_id', 'Sala']]);
 function timelineItem(h) {
   const cfg = { criado: ['c-green', 'plus', 'cadastrou'], editado: ['c-blue', 'pencil', 'editou'], excluido: ['c-red', 'trash-2', 'excluiu'] }[h.acao] || ['c-gray', 'circle', h.acao];
-  const fmt = (k, v) => v == null || v === '' ? '∅' : k === 'status' ? (STATUS[v]?.label || v) : String(v);
+  const fmt = (k, v) => v == null || v === '' ? '∅' : k === 'status' ? (STATUS[v]?.label || v) : k === 'sala_id' ? (salaName(v) || 'sala removida') : String(v);
   const diff = h.acao === 'editado' && h.alteracoes ? `<div class="diff">${Object.entries(h.alteracoes).map(([k, c]) => `<div><span>${esc(FIELD_LABEL[k] || k)}</span><s>${esc(fmt(k, c.de))}</s>→<ins>${esc(fmt(k, c.para))}</ins></div>`).join('')}</div>` : '';
   return `<div class="tl-item"><div class="kpi-icon ${cfg[0]}"><i data-lucide="${cfg[1]}"></i></div><div class="tl-body"><b>${esc(h.autor ? h.autor.split('@')[0] : 'Sistema')}</b> ${cfg[2]} <b>${esc(h.patrimonio || '')}</b><small>${fmtDate(h.created_at)} · ${ago(h.created_at)}</small>${diff}</div></div>`;
 }
@@ -746,7 +889,8 @@ function renderAdmins(v) {
           <small><i data-lucide="calendar"></i>Desde ${new Date(a.created_at).toLocaleDateString('pt-BR')}</small>
         </div>
         ${owner && !isMe ? `<div class="admin-actions">
-          <button class="btn ghost sm" data-role="${esc(a.email)}"><i data-lucide="${isOwner ? 'arrow-down-circle' : 'crown'}"></i>${isOwner ? 'Tornar comum' : 'Tornar principal'}</button>
+          <button class="btn ghost sm" data-invite="${esc(a.email)}" title="Enviar convite por e-mail"><i data-lucide="send"></i>Convite</button>
+          <button class="btn ghost sm" data-role="${esc(a.email)}" title="${isOwner ? 'Tornar administrador comum' : 'Tornar administrador principal'}"><i data-lucide="${isOwner ? 'arrow-down-circle' : 'crown'}"></i>${isOwner ? 'Comum' : 'Principal'}</button>
           <button class="btn ghost sm danger-ghost" data-rm="${esc(a.email)}"><i data-lucide="user-x"></i>Remover</button>
         </div>` : ''}
       </div>`;
@@ -766,10 +910,12 @@ function renderAdmins(v) {
       const row = { email: e.target.email.value.trim().toLowerCase(), nome: e.target.nome.value.trim() || null, role: e.target.role.value, added_by: state.user.email };
       const { data, error } = await sb.from('inv_admins').insert(row).select().single();
       if (error) return toast('error', 'Erro', /duplicate/.test(error.message) ? 'Este e-mail já é administrador.' : error.message);
-      state.admins.push(data); closeModal(); route();
-      toast('success', 'Administrador adicionado', `${row.email} já pode criar a senha em "Primeiro acesso".`);
+      state.admins.push(data); route();
+      toast('success', 'Administrador adicionado', row.email);
+      setTimeout(() => inviteModal(data), 300);
     };
   };
+  $$('[data-invite]', v).forEach(b => b.onclick = () => inviteModal(state.admins.find(a => a.email === b.dataset.invite)));
   $$('[data-rm]', v).forEach(b => b.onclick = async () => {
     const email = b.dataset.rm;
     if (!await confirmBox({ title: 'Remover acesso?', text: `<b>${esc(email)}</b> não poderá mais acessar o inventário.`, ok: 'Remover', icon: 'user-x' })) return;
@@ -783,6 +929,47 @@ function renderAdmins(v) {
     if (error) return toast('error', 'Erro', error.message);
     a.role = role; route(); toast('success', 'Permissão alterada', a.email);
   });
+}
+
+/* ================= Convite ================= */
+const SITE_URL = 'https://jovitodev.github.io/inventario-serhum/';
+function inviteModal(a) {
+  if (!a) return;
+  const nome = (a.nome || '').split(' ')[0];
+  const from = (state.me?.nome || state.user.email).split(' ')[0];
+  const subject = 'Acesso ao Inventário de T.I da Serhum';
+  const body = `Olá${nome ? ', ' + nome : ''}!
+
+Você foi adicionado(a) como ${a.role === 'owner' ? 'administrador(a) principal' : 'administrador(a)'} do Inventário de T.I da Serhum (notebooks e celulares corporativos).
+
+Para acessar:
+1. Abra o link: ${SITE_URL}
+2. Clique em "Primeiro acesso"
+3. Use este e-mail (${a.email}) e crie a sua senha
+4. Confirme pelo link que chegará no seu e-mail e depois entre normalmente
+
+Se você já usa o Portal Serhum com este e-mail, basta clicar em "Entrar" com a mesma senha.
+
+Abraço,
+${from}`;
+  const enc = encodeURIComponent;
+  const gmail = `https://mail.google.com/mail/?view=cm&fs=1&to=${enc(a.email)}&su=${enc(subject)}&body=${enc(body)}`;
+  const outlook = `https://outlook.office.com/mail/deeplink/compose?to=${enc(a.email)}&subject=${enc(subject)}&body=${enc(body)}`;
+  const mailto = `mailto:${a.email}?subject=${enc(subject)}&body=${enc(body)}`;
+  const m = openModal(`
+    <div class="modal-head"><div class="kpi-icon c-green"><i data-lucide="send"></i></div><div><h2>Enviar convite</h2><p>Para <b>${esc(a.email)}</b></p></div><button class="icon-btn" data-close><i data-lucide="x"></i></button></div>
+    <div class="modal-body" style="display:grid;gap:14px">
+      <div class="invite-preview"><small>Assunto</small><b>${esc(subject)}</b><small style="margin-top:8px">Mensagem</small><pre>${esc(body)}</pre></div>
+      <div class="invite-btns">
+        <a class="btn primary" href="${esc(gmail)}" target="_blank" rel="noopener"><i data-lucide="mail"></i> Abrir no Gmail</a>
+        <a class="btn ghost" href="${esc(outlook)}" target="_blank" rel="noopener"><i data-lucide="mail"></i> Outlook</a>
+        <a class="btn ghost" href="${esc(mailto)}"><i data-lucide="app-window"></i> App de e-mail</a>
+        <button class="btn ghost" data-copy-inv><i data-lucide="copy"></i> Copiar mensagem</button>
+      </div>
+      <p class="muted" style="font-size:12.5px">O e-mail abre pronto, com o link do site. É só clicar em enviar.</p>
+    </div>`);
+  $('[data-copy-inv]', m).onclick = async () => { await navigator.clipboard.writeText(body); toast('info', 'Mensagem copiada', 'Cole no e-mail ou no WhatsApp.'); };
+  $$('.invite-btns a', m).forEach(l => l.addEventListener('click', () => setTimeout(closeModal, 300)));
 }
 
 /* ================= CSV ================= */
