@@ -44,7 +44,8 @@ const FIELDS = [
 /* ================= Estado ================= */
 const state = {
   user: null, me: null,
-  devices: [], admins: [], history: [], salas: [],
+  devices: [], admins: [], history: [], salas: [], ars: [], arManut: [],
+  arTab: 'aparelhos', arF: { q: '', sala: '', due: '' },
   view: 'table',
   filters: { q: '', tipo: '', status: '', marca: '', so: '', ram: '', flag: '', sala: '' },
   sort: { k: 'patrimonio', dir: 1 },
@@ -249,13 +250,17 @@ async function enterApp() {
 
 /* ================= Dados ================= */
 async function loadAll() {
-  const [d, a, s] = await Promise.all([
+  const [d, a, s, ar, am] = await Promise.all([
     sb.from('inv_devices').select('*'),
     sb.from('inv_admins').select('*').order('created_at'),
     sb.from('inv_salas').select('*').order('nome'),
+    sb.from('inv_ar').select('*').order('codigo'),
+    sb.from('inv_ar_manutencoes').select('*').order('data', { ascending: false }),
   ]);
   if (d.error) toast('error', 'Erro ao carregar dispositivos', d.error.message);
-  state.salas = s.data || [];
+  state.salas = s.data || []; sortSalas();
+  state.ars = ar.data || [];
+  state.arManut = am.data || [];
   state.devices = (d.data || []).sort((x, y) => patNum(x.patrimonio) - patNum(y.patrimonio) || x.patrimonio.localeCompare(y.patrimonio));
   state.admins = a.data || [];
   updateBadges();
@@ -272,13 +277,14 @@ function updateBadges() {
   const p = state.devices.filter(hasDefect).length;
   $('#navProblems').textContent = p || '';
   $('#navSalas').textContent = state.salas.length || '';
+  $('#navAr').textContent = state.ars.filter(a => ['vencida', 'proxima'].includes(arDue(a).state)).length || '';
 }
 const salaName = id => state.salas.find(s => s.id === id)?.nome || '';
 const sortSalas = () => state.salas.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
 const uniq = k => [...new Set(state.devices.map(d => (d[k] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
 
 /* ================= Router ================= */
-const routes = { dashboard: renderDashboard, dispositivos: renderDevices, kanban: renderKanban, salas: renderSalas, problemas: renderProblems, historico: renderHistory, admins: renderAdmins };
+const routes = { dashboard: renderDashboard, dispositivos: renderDevices, kanban: renderKanban, salas: renderSalas, ar: renderAr, problemas: renderProblems, historico: renderHistory, admins: renderAdmins };
 function route() {
   if (!booted) return;
   const r = (location.hash.replace('#/', '') || 'dashboard').split('?')[0];
@@ -305,6 +311,8 @@ function renderDashboard(v) {
     { l: 'Disponíveis', v: count(d => d.status === 'disponivel'), i: 'package-check', c: 'c-green', go: () => go('dispositivos', { status: 'disponivel' }) },
     { l: 'Com defeito', v: defects.length, i: 'triangle-alert', c: 'c-red', go: () => go('problemas') },
     { l: 'Dados inconsistentes', v: incons.length, i: 'file-warning', c: 'c-amber', go: () => { state.probTab = 'inconsistentes'; go('problemas'); } },
+    { l: 'Ar-condicionados', v: state.ars.length, i: 'air-vent', c: 'c-blue', go: () => { state.arF.due = ''; go('ar'); } },
+    { l: 'Manutenção de AC pendente', v: state.ars.filter(a => ['vencida', 'proxima'].includes(arDue(a).state)).length, i: 'clock-alert', c: 'c-red', go: () => { state.arTab = 'aparelhos'; state.arF.due = state.ars.some(a => arDue(a).state === 'vencida') ? 'vencida' : 'proxima'; go('ar'); } },
   ];
   const st = Object.entries(STATUS).map(([k, s]) => ({ k, ...s, n: count(d => d.status === k) }));
   let acc = 0; const total = D.length || 1;
@@ -698,6 +706,8 @@ function renderSalas(v) {
     : `<div class="sala-grid">${salas.map((s, i) => {
       const devs = state.devices.filter(d => d.sala_id === s.id);
       const prob = devs.filter(d => hasDefect(d)).length;
+      const acs = state.ars.filter(a => a.sala_id === s.id);
+      const acLate = acs.filter(a => ['vencida', 'proxima'].includes(arDue(a).state)).length;
       return `<div class="card sala-card" data-sala="${s.id}" style="animation-delay:${Math.min(i, 20) * 50}ms">
         <div class="sala-head">
           <div class="kpi-icon c-primary"><i data-lucide="door-open"></i></div>
@@ -707,12 +717,14 @@ function renderSalas(v) {
         <div class="sala-stats">
           <span><i data-lucide="laptop"></i>${devs.filter(d => d.tipo === 'notebook').length} notebook(s)</span>
           ${devs.some(d => d.tipo === 'celular') ? `<span><i data-lucide="smartphone"></i>${devs.filter(d => d.tipo === 'celular').length} celular(es)</span>` : ''}
+          ${acs.length ? `<span><i data-lucide="air-vent"></i>${acs.length} ar-condicionado(s)</span>` : ''}
           ${prob ? `<span class="c-red"><i data-lucide="wrench"></i>${prob} com defeito</span>` : ''}
+          ${acLate ? `<span class="c-amber"><i data-lucide="clock-alert"></i>${acLate} AC com manutenção pendente</span>` : ''}
         </div>
         <div class="sala-devs">${devs.length ? devs.map(d => `<div class="sala-dev ${hasDefect(d) ? 'bad' : ''}" data-dev="${d.id}" title="${esc(d.marca || '')} ${esc(d.modelo || '')}">
             <i data-lucide="${TIPO[d.tipo].icon}"></i><b>${esc(d.patrimonio)}</b><small>${esc(d.utilizador || STATUS[d.status].label)}</small>
             <button data-unlink title="Desvincular da sala"><i data-lucide="x"></i></button></div>`).join('')
-          : '<p class="muted sala-empty">Nenhum dispositivo vinculado ainda.</p>'}</div>
+          : '<p class="muted sala-empty">Nenhum dispositivo vinculado ainda.</p>'}${acs.map(a => { const du = DUE[arDue(a).state]; return `<div class="sala-dev ar" data-arc="${a.id}"><i data-lucide="air-vent"></i><b>${esc(a.codigo)}</b><small>${fmtBtu(a.btu)} · ${esc(a.marca || '')}</small><span class="tag c-${du.color}">${du.label}</span></div>`; }).join('')}</div>
         <button class="btn ghost sm block" data-link><i data-lucide="link"></i> Vincular dispositivos</button>
       </div>`;
     }).join('')}</div>`}`;
@@ -725,6 +737,7 @@ function renderSalas(v) {
     $('[data-edit-sala]', c).onclick = () => salaForm(state.salas.find(s => s.id === id));
     $('[data-del-sala]', c).onclick = () => deleteSala(id);
     $('[data-link]', c).onclick = () => linkDevices(id);
+    $$('[data-arc]', c).forEach(el => el.onclick = () => showAr(el.dataset.arc));
     $$('[data-dev]', c).forEach(el => el.onclick = async e => {
       const did = el.dataset.dev;
       if (e.target.closest('[data-unlink]')) {
@@ -760,13 +773,14 @@ function salaForm(s = null) {
 }
 async function deleteSala(id) {
   const s = state.salas.find(x => x.id === id);
-  const n = state.devices.filter(d => d.sala_id === id).length;
+  const n = state.devices.filter(d => d.sala_id === id).length + state.ars.filter(a => a.sala_id === id).length;
   const ok = await confirmBox({ title: `Excluir ${s.nome}?`, text: n ? `Os <b>${n}</b> dispositivo(s) desta sala continuam cadastrados, apenas ficarão <b>sem sala</b>.` : 'A sala está vazia.', ok: 'Excluir sala' });
   if (!ok) return;
   const { error } = await sb.from('inv_salas').delete().eq('id', id);
   if (error) return toast('error', 'Erro ao excluir', error.message);
   state.salas = state.salas.filter(x => x.id !== id);
   state.devices.forEach(d => { if (d.sala_id === id) d.sala_id = null; });
+  state.ars.forEach(a => { if (a.sala_id === id) a.sala_id = null; });
   updateBadges(); route(); toast('success', 'Sala excluída', s.nome);
 }
 function linkDevices(salaId) {
@@ -813,16 +827,274 @@ function linkDevices(salaId) {
   draw();
 }
 
+/* ================= Ar-condicionados ================= */
+const AR_STATUS = {
+  funcionando: { label: 'Funcionando', color: 'green', hex: '#12b76a' },
+  manutencao:  { label: 'Em manutenção', color: 'amber', hex: '#f79009' },
+  defeito:     { label: 'Com defeito', color: 'red', hex: '#f04438' },
+  desativado:  { label: 'Desativado', color: 'gray', hex: '#7d8398' },
+};
+const DUE = {
+  emdia:   { label: 'Em dia', color: 'green', icon: 'shield-check' },
+  proxima: { label: 'Vence em breve', color: 'amber', icon: 'clock-alert' },
+  vencida: { label: 'Vencida', color: 'red', icon: 'siren' },
+  sem:     { label: 'Sem registro', color: 'gray', icon: 'circle-help' },
+  inativo: { label: 'Desativado', color: 'gray', icon: 'power-off' },
+};
+const MANUT_TIPO = { preventiva: 'Preventiva', corretiva: 'Corretiva', limpeza: 'Limpeza', instalacao: 'Instalação' };
+const BTUS = [7000, 9000, 12000, 18000, 22000, 24000, 30000, 36000, 48000, 60000];
+const parseD = s => { if (!s) return null; const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); };
+const fmtD = s => s ? parseD(s).toLocaleDateString('pt-BR') : '—';
+const isoD = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const fmtBtu = b => b ? Number(b).toLocaleString('pt-BR') + ' BTU' : '—';
+function arDue(a) {
+  if (a.status === 'desativado') return { state: 'inativo', days: null, next: null, pct: 0 };
+  const last = parseD(a.ultima_manutencao);
+  if (!last) return { state: 'sem', days: null, next: null, pct: 100 };
+  const next = new Date(last); next.setMonth(next.getMonth() + (a.periodicidade_meses || 6));
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = Math.round((next - today) / 864e5);
+  const pct = Math.min(100, Math.max(0, (today - last) / (next - last) * 100));
+  return { state: days < 0 ? 'vencida' : days <= 30 ? 'proxima' : 'emdia', days, next, pct };
+}
+const dueText = d => d.state === 'inativo' ? 'Aparelho desativado' : d.days == null ? 'Nenhuma manutenção registrada'
+  : d.days < 0 ? `Vencida há ${-d.days} dia(s)` : d.days === 0 ? 'Vence hoje' : `Em ${d.days} dia(s)`;
+const arIssues = a => { const d = arDue(a); const o = []; if (d.state === 'vencida') o.push('Manutenção vencida'); if (d.state === 'proxima') o.push('Manutenção vence em breve'); if (d.state === 'sem') o.push('Sem manutenção registrada'); if (a.status === 'defeito') o.push('Com defeito'); if (a.status === 'manutencao') o.push('Em manutenção'); if (!a.sala_id) o.push('Sem sala'); return o; };
+
+function renderAr(v) {
+  const A = state.ars;
+  const dues = A.map(a => ({ a, d: arDue(a) }));
+  const cnt = s => dues.filter(x => x.d.state === s).length;
+  const active = dues.filter(x => x.d.next).sort((x, y) => x.d.next - y.d.next);
+  const nextUp = active[0];
+  const totalBtu = A.filter(a => a.status !== 'desativado').reduce((s, a) => s + (+a.btu || 0), 0);
+  const tab = state.arTab;
+  v.innerHTML = `
+    <div class="page-head"><div><h1>Ar-condicionados</h1><p>Aparelhos instalados e cronograma de manutenção</p></div>
+      <div class="actions"><button class="btn ghost" id="arManutBtn"><i data-lucide="wrench"></i> Registrar manutenção</button><button class="btn primary" id="arNew"><i data-lucide="plus"></i> Novo aparelho</button></div></div>
+    <div class="kpis">
+      ${[['Aparelhos', A.length, 'air-vent', 'c-blue', ''], ['Em dia', cnt('emdia'), 'shield-check', 'c-green', 'emdia'], ['Vencem em 30 dias', cnt('proxima'), 'clock-alert', 'c-amber', 'proxima'], ['Vencidas', cnt('vencida'), 'siren', 'c-red', 'vencida'], ['Capacidade ativa', (totalBtu / 1000).toLocaleString('pt-BR') + 'k', 'thermometer-snowflake', 'c-purple', null]]
+        .map(([l, n, i, c, f], k) => `<div class="card kpi" ${f !== null ? `data-due="${f}"` : ''} style="animation-delay:${k * 60}ms"><div class="kpi-icon ${c}"><i data-lucide="${i}"></i></div><div><b>${n}</b><span>${l}${l === 'Capacidade ativa' ? ' (BTU)' : ''}</span></div></div>`).join('')}
+    </div>
+    ${nextUp ? `<div class="ar-banner ${nextUp.d.state}"><i data-lucide="${DUE[nextUp.d.state].icon}"></i><div><b>Próxima manutenção: ${nextUp.d.next.toLocaleDateString('pt-BR')}</b><span>${dueText(nextUp.d)} · ${active.filter(x => isoD(x.d.next) === isoD(nextUp.d.next)).length} aparelho(s) nesta data · periodicidade de ${nextUp.a.periodicidade_meses} meses</span></div><button class="btn sm primary" id="arBannerBtn"><i data-lucide="calendar-check"></i> Registrar</button></div>` : ''}
+    <div class="tabs"><button data-artab="aparelhos" class="${tab === 'aparelhos' ? 'active' : ''}"><i data-lucide="air-vent"></i> Aparelhos <em>${A.length}</em></button><button data-artab="manutencoes" class="${tab === 'manutencoes' ? 'active' : ''}"><i data-lucide="calendar-clock"></i> Manutenções <em>${state.arManut.length}</em></button></div>
+    <div id="arBody"></div>`;
+  $$('[data-artab]', v).forEach(b => b.onclick = () => { state.arTab = b.dataset.artab; renderAr(v); icons(); });
+  $$('[data-due]', v).forEach(k => k.onclick = () => { state.arTab = 'aparelhos'; state.arF.due = k.dataset.due; renderAr(v); icons(); });
+  $('#arNew', v).onclick = () => arForm();
+  $('#arManutBtn', v).onclick = () => manutForm();
+  $('#arBannerBtn', v) && ($('#arBannerBtn', v).onclick = () => manutForm(active.filter(x => x.d.state !== 'emdia' || isoD(x.d.next) === isoD(nextUp.d.next)).map(x => x.a.id)));
+  tab === 'aparelhos' ? arList($('#arBody', v)) : manutList($('#arBody', v));
+}
+
+function arList(el) {
+  const f = state.arF;
+  el.innerHTML = `
+    <div class="card toolbar">
+      <div class="search-local"><i data-lucide="search"></i><input class="input" id="arq" placeholder="Buscar código, sala, marca…" value="${esc(f.q)}"></div>
+      <div class="chips">${[['', 'Todos'], ['emdia', 'Em dia'], ['proxima', 'Vencem em breve'], ['vencida', 'Vencidas']].map(([k, l]) => `<button class="chip ${f.due === k ? 'active' : ''}" data-fdue="${k}">${l}</button>`).join('')}</div>
+      <select class="input" id="arSala"><option value="">Todas as salas</option><option value="__none" ${f.sala === '__none' ? 'selected' : ''}>Sem sala</option>${state.salas.map(s => `<option value="${s.id}" ${f.sala === s.id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select>
+    </div><div id="arGrid"></div>`;
+  const draw = () => {
+    const q = norm(f.q);
+    const list = state.ars.filter(a => {
+      if (f.due && arDue(a).state !== f.due) return false;
+      if (f.sala === '__none' && a.sala_id) return false;
+      if (f.sala && f.sala !== '__none' && a.sala_id !== f.sala) return false;
+      return !q || norm([a.codigo, salaName(a.sala_id), a.marca, a.modelo, a.btu, a.tipo].join(' ')).includes(q);
+    });
+    const g = $('#arGrid', el);
+    if (!list.length) { g.innerHTML = `<div class="card empty"><div class="kpi-icon c-gray"><i data-lucide="${state.ars.length ? 'search-x' : 'air-vent'}"></i></div><b>${state.ars.length ? 'Nenhum aparelho encontrado' : 'Nenhum ar-condicionado cadastrado'}</b></div>`; icons(); return; }
+    g.innerHTML = `<div class="ar-grid">${list.map((a, i) => {
+      const d = arDue(a), st = AR_STATUS[a.status], du = DUE[d.state];
+      return `<div class="card ar-card ${d.state}" data-ar="${a.id}" style="animation-delay:${Math.min(i, 20) * 40}ms">
+        <div class="ar-head"><div class="kpi-icon c-blue"><i data-lucide="air-vent"></i></div>
+          <div class="ar-title"><b>${esc(a.codigo)}</b><small><i data-lucide="door-open"></i>${esc(salaName(a.sala_id) || 'Sem sala')}</small></div>
+          <span class="badge c-${st.color}">${st.label}</span></div>
+        <div class="specs"><span><i data-lucide="snowflake"></i>${fmtBtu(a.btu)}</span><span><i data-lucide="tag"></i>${esc(a.marca || '—')}${a.modelo ? ' ' + esc(a.modelo) : ''}</span>${a.tipo ? `<span><i data-lucide="box"></i>${esc(a.tipo)}</span>` : ''}</div>
+        <div class="ar-due">
+          <div class="ar-due-top"><span class="tag c-${du.color}"><i data-lucide="${du.icon}"></i>${du.label}</span><small>${dueText(d)}</small></div>
+          <div class="ar-bar"><span class="c-${du.color}" style="width:0" data-w="${d.pct}"></span></div>
+          <div class="ar-due-dates"><small>Última: <b>${fmtD(a.ultima_manutencao)}</b></small><small>Próxima: <b>${d.next ? d.next.toLocaleDateString('pt-BR') : '—'}</b></small></div>
+        </div>
+        <div class="ar-actions"><button class="btn ghost sm" data-manut><i data-lucide="wrench"></i> Manutenção</button><button class="icon-btn" data-edit-ar title="Editar"><i data-lucide="pencil"></i></button><button class="icon-btn danger" data-del-ar title="Excluir"><i data-lucide="trash-2"></i></button></div>
+      </div>`;
+    }).join('')}</div>`;
+    icons();
+    requestAnimationFrame(() => setTimeout(() => $$('.ar-bar span', g).forEach(b => b.style.width = b.dataset.w + '%'), 60));
+    $$('.ar-card', g).forEach(c => c.onclick = e => {
+      const id = c.dataset.ar;
+      if (e.target.closest('[data-manut]')) return manutForm([id]);
+      if (e.target.closest('[data-edit-ar]')) return arForm(state.ars.find(a => a.id === id));
+      if (e.target.closest('[data-del-ar]')) return deleteAr(id);
+      showAr(id);
+    });
+  };
+  $('#arq', el).oninput = debounce(e => { f.q = e.target.value; draw(); }, 150);
+  $('#arSala', el).onchange = e => { f.sala = e.target.value; draw(); };
+  $$('[data-fdue]', el).forEach(b => b.onclick = () => { f.due = b.dataset.fdue; $$('[data-fdue]', el).forEach(x => x.classList.toggle('active', x === b)); draw(); });
+  draw();
+}
+
+function manutList(el) {
+  const M = state.arManut;
+  el.innerHTML = !M.length ? `<div class="card empty"><div class="kpi-icon c-gray"><i data-lucide="calendar-clock"></i></div><b>Nenhuma manutenção registrada</b></div>`
+    : `<div class="card table-wrap"><table style="min-width:720px"><thead><tr><th>Data</th><th>Aparelho</th><th>Tipo</th><th>Situação</th><th>Empresa / Responsável</th><th>Descrição</th><th></th></tr></thead><tbody>
+    ${M.map((m, i) => {
+      const a = state.ars.find(x => x.id === m.ar_id);
+      return `<tr data-m="${m.id}" style="animation-delay:${Math.min(i, 25) * 15}ms;cursor:default">
+        <td><b>${fmtD(m.data)}</b></td>
+        <td>${a ? `<b>${esc(a.codigo)}</b><div class="cell-sub">${esc(salaName(a.sala_id))}</div>` : m.ar_codigo ? `<b>${esc(m.ar_codigo)}</b><div class="cell-sub">removido</div>` : '<span class="tag c-primary">Geral</span>'}</td>
+        <td>${MANUT_TIPO[m.tipo] || m.tipo}</td>
+        <td><span class="badge c-${m.situacao === 'realizado' ? 'green' : 'blue'}">${m.situacao === 'realizado' ? 'Realizado' : 'Previsto'}</span></td>
+        <td class="wrap">${esc(m.empresa || '—')}${m.responsavel ? `<div class="cell-sub">${esc(m.responsavel)}</div>` : ''}</td>
+        <td class="wrap" style="max-width:260px">${esc(m.descricao || '—')}</td>
+        <td><div class="row-actions">${m.situacao === 'previsto' ? `<button class="icon-btn" data-done title="Marcar como realizado"><i data-lucide="check-check"></i></button>` : ''}<button class="icon-btn danger" data-delm title="Excluir registro"><i data-lucide="trash-2"></i></button></div></td>
+      </tr>`;
+    }).join('')}</tbody></table></div>`;
+  $$('[data-m]', el).forEach(r => r.onclick = async e => {
+    const id = r.dataset.m, m = state.arManut.find(x => x.id === id);
+    if (e.target.closest('[data-done]')) {
+      const { data, error } = await sb.from('inv_ar_manutencoes').update({ situacao: 'realizado' }).eq('id', id).select().single();
+      if (error) return toast('error', 'Erro', error.message);
+      Object.assign(m, data); await reloadArs(); route(); return toast('success', 'Manutenção concluída');
+    }
+    if (e.target.closest('[data-delm]')) {
+      if (!await confirmBox({ title: 'Excluir registro?', text: `Manutenção de <b>${fmtD(m.data)}</b> será removida do histórico. A data da última manutenção do aparelho não é alterada.`, ok: 'Excluir' })) return;
+      const { error } = await sb.from('inv_ar_manutencoes').delete().eq('id', id);
+      if (error) return toast('error', 'Erro', error.message);
+      state.arManut = state.arManut.filter(x => x.id !== id); route(); toast('success', 'Registro excluído');
+    }
+  });
+}
+async function reloadArs() {
+  const { data } = await sb.from('inv_ar').select('*').order('codigo');
+  if (data) state.ars = data; updateBadges();
+}
+
+function nextArCode() {
+  const max = Math.max(0, ...state.ars.map(a => patNum(a.codigo)));
+  return `AC ${String(max + 1).padStart(2, '0')}`;
+}
+function arForm(a = null) {
+  const isNew = !a;
+  a = a || { codigo: nextArCode(), status: 'funcionando', periodicidade_meses: 6, tipo: 'Split' };
+  const marcas = [...new Set([...state.ars.map(x => x.marca).filter(Boolean), 'GREE', 'TEMPESTAR', 'HITACHI', 'MAXIFLEX', 'ELETROLUX', 'LG', 'SAMSUNG', 'MIDEA', 'SPRINGER', 'DAIKIN', 'CONSUL', 'FUJITSU'])];
+  const m = openModal(`
+    <div class="modal-head"><div class="kpi-icon c-blue"><i data-lucide="${isNew ? 'air-vent' : 'pencil'}"></i></div><div><h2>${isNew ? 'Novo ar-condicionado' : 'Editar ' + esc(a.codigo)}</h2><p>Dados do aparelho e da manutenção</p></div><button class="icon-btn" data-close><i data-lucide="x"></i></button></div>
+    <form class="modal-body" id="arF">
+      <datalist id="dl-btu">${BTUS.map(b => `<option value="${b}">`).join('')}</datalist>
+      <datalist id="dl-marca-ar">${marcas.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+      <div class="form-grid">
+        <div class="form-section">Status</div>
+        <div class="status-pick">${Object.entries(AR_STATUS).map(([k, s]) => `<label style="color:${s.hex}"><input type="radio" name="status" value="${k}" ${a.status === k ? 'checked' : ''}><i style="background:${s.hex}"></i><span style="color:var(--text)">${s.label}</span></label>`).join('')}</div>
+        <div class="form-section">Aparelho</div>
+        <label class="field"><span>Código <b>*</b></span><input class="input" name="codigo" required value="${esc(a.codigo)}"></label>
+        <label class="field span-2"><span>Sala</span><select class="input" name="sala_id"><option value="">— Sem sala —</option>${state.salas.map(s => `<option value="${s.id}" ${a.sala_id === s.id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></label>
+        <label class="field"><span>Capacidade (BTU)</span><input class="input" name="btu" type="number" min="0" step="1000" list="dl-btu" value="${esc(a.btu)}"></label>
+        <label class="field"><span>Marca</span><input class="input" name="marca" list="dl-marca-ar" value="${esc(a.marca)}"></label>
+        <label class="field"><span>Modelo</span><input class="input" name="modelo" value="${esc(a.modelo)}"></label>
+        <label class="field"><span>Tipo</span><select class="input" name="tipo">${['Split', 'Split Inverter', 'Janela', 'Piso-teto', 'Cassete', 'Portátil'].map(t => `<option ${a.tipo === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <div class="form-section">Manutenção</div>
+        <label class="field"><span>Última manutenção</span><input class="input" type="date" name="ultima_manutencao" value="${esc(a.ultima_manutencao || '')}"></label>
+        <label class="field"><span>Periodicidade (meses)</span><input class="input" type="number" min="1" max="36" name="periodicidade_meses" value="${esc(a.periodicidade_meses)}"></label>
+        <label class="field span-3"><span>Observações</span><textarea class="input" name="observacoes">${esc(a.observacoes)}</textarea></label>
+      </div>
+    </form>
+    <div class="modal-foot"><button class="btn ghost" data-close>Cancelar</button><button class="btn primary" form="arF"><i data-lucide="save"></i> ${isNew ? 'Cadastrar' : 'Salvar'}</button></div>`);
+  $('#arF', m).onsubmit = async e => {
+    e.preventDefault();
+    const row = {}; for (const [k, val] of new FormData(e.target).entries()) row[k] = String(val).trim() || null;
+    row.codigo = (row.codigo || '').toUpperCase(); row.btu = row.btu ? +row.btu : null; row.periodicidade_meses = +row.periodicidade_meses || 6;
+    if (row.marca) row.marca = row.marca.toUpperCase();
+    if (!row.codigo) return toast('warn', 'Informe o código');
+    if (state.ars.some(x => x.codigo.toUpperCase() === row.codigo && x.id !== a.id)) return toast('error', 'Código já existe', row.codigo);
+    const res = isNew ? await sb.from('inv_ar').insert(row).select().single() : await sb.from('inv_ar').update(row).eq('id', a.id).select().single();
+    if (res.error) return toast('error', 'Erro ao salvar', res.error.message);
+    if (isNew) state.ars.push(res.data); else Object.assign(state.ars.find(x => x.id === a.id), res.data);
+    state.ars.sort((x, y) => patNum(x.codigo) - patNum(y.codigo));
+    updateBadges(); closeModal(); route(); toast('success', isNew ? 'Aparelho cadastrado' : 'Alterações salvas', row.codigo);
+  };
+}
+async function deleteAr(id) {
+  const a = state.ars.find(x => x.id === id);
+  if (!await confirmBox({ title: `Excluir ${a.codigo}?`, text: `O aparelho será removido. O histórico de manutenções é mantido.<br><br>Se ele apenas foi retirado, prefira o status <b>Desativado</b>.`, ok: 'Excluir' })) return;
+  const { error } = await sb.from('inv_ar').delete().eq('id', id);
+  if (error) return toast('error', 'Erro ao excluir', error.message);
+  state.ars = state.ars.filter(x => x.id !== id);
+  state.arManut.forEach(mm => { if (mm.ar_id === id) { mm.ar_id = null; mm.ar_codigo = a.codigo; } });
+  updateBadges(); closeDrawer(); route(); toast('success', 'Aparelho excluído', a.codigo);
+}
+function manutForm(preIds = []) {
+  if (!state.ars.length) return toast('warn', 'Cadastre um aparelho primeiro');
+  const sel = new Set(preIds);
+  const m = openModal(`
+    <div class="modal-head"><div class="kpi-icon c-amber"><i data-lucide="wrench"></i></div><div><h2>Registrar manutenção</h2><p>Selecione os aparelhos atendidos</p></div><button class="icon-btn" data-close><i data-lucide="x"></i></button></div>
+    <form class="modal-body" id="mF">
+      <div class="form-grid">
+        <label class="field"><span>Data <b>*</b></span><input class="input" type="date" name="data" required value="${isoD(new Date())}"></label>
+        <label class="field"><span>Tipo</span><select class="input" name="tipo">${Object.entries(MANUT_TIPO).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+        <label class="field"><span>Situação</span><select class="input" name="situacao"><option value="realizado">Realizada</option><option value="previsto">Agendada (prevista)</option></select></label>
+        <label class="field"><span>Empresa</span><input class="input" name="empresa" list="dl-emp"><datalist id="dl-emp">${[...new Set(state.arManut.map(x => x.empresa).filter(Boolean))].map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
+        <label class="field span-2"><span>Técnico / responsável</span><input class="input" name="responsavel"></label>
+        <label class="field span-3"><span>Descrição</span><input class="input" name="descricao" placeholder="Ex.: limpeza de filtros e higienização"></label>
+        <div class="form-section">Aparelhos <button type="button" class="link" id="mAll" style="margin-left:auto">Selecionar todos</button></div>
+        <div class="link-list span-3" id="mList" style="max-height:34vh">${state.ars.map(a => { const d = arDue(a); return `<label class="link-item ${sel.has(a.id) ? 'on' : ''}"><input type="checkbox" value="${a.id}" ${sel.has(a.id) ? 'checked' : ''}><div class="kpi-icon c-blue"><i data-lucide="air-vent"></i></div><div><b>${esc(a.codigo)} · ${esc(salaName(a.sala_id) || 'Sem sala')}</b><small>${fmtBtu(a.btu)} · ${esc(a.marca || '')} · última ${fmtD(a.ultima_manutencao)}</small></div><span class="tag c-${DUE[d.state].color}">${DUE[d.state].label}</span></label>`; }).join('')}</div>
+      </div>
+    </form>
+    <div class="modal-foot"><span class="muted" id="mCount" style="margin-right:auto;align-self:center"></span><button class="btn ghost" data-close>Cancelar</button><button class="btn primary" form="mF" id="mSave"><i data-lucide="check"></i> Registrar</button></div>`);
+  const count = () => $('#mCount', m).textContent = `${sel.size} aparelho(s)`;
+  $$('#mList input', m).forEach(c => c.onchange = () => { c.checked ? sel.add(c.value) : sel.delete(c.value); c.closest('.link-item').classList.toggle('on', c.checked); count(); });
+  $('#mAll', m).onclick = () => { const all = sel.size !== state.ars.length; $$('#mList input', m).forEach(c => { c.checked = all; c.dispatchEvent(new Event('change')); }); };
+  count();
+  $('#mF', m).onsubmit = async e => {
+    e.preventDefault();
+    if (!sel.size) return toast('warn', 'Selecione ao menos um aparelho');
+    const f = Object.fromEntries([...new FormData(e.target).entries()].map(([k, val]) => [k, String(val).trim() || null]));
+    const rows = [...sel].map(id => ({ ar_id: id, data: f.data, tipo: f.tipo, situacao: f.situacao, empresa: f.empresa, responsavel: f.responsavel, descricao: f.descricao }));
+    const btn = $('#mSave', m); btn.disabled = true;
+    const { data, error } = await sb.from('inv_ar_manutencoes').insert(rows).select();
+    btn.disabled = false;
+    if (error) return toast('error', 'Erro ao registrar', error.message);
+    state.arManut.unshift(...data); state.arManut.sort((x, y) => String(y.data).localeCompare(String(x.data)));
+    await reloadArs(); closeModal(); route();
+    toast('success', f.situacao === 'realizado' ? 'Manutenção registrada' : 'Manutenção agendada', `${rows.length} aparelho(s) em ${fmtD(f.data)}`);
+  };
+}
+function showAr(id) {
+  const a = state.ars.find(x => x.id === id); if (!a) return;
+  const d = arDue(a), du = DUE[d.state], st = AR_STATUS[a.status];
+  const hist = state.arManut.filter(mm => mm.ar_id === id);
+  const kv = (l, val) => `<div><small>${l}</small><b>${val || '—'}</b></div>`;
+  const sala = state.salas.find(s => s.id === a.sala_id);
+  openDrawer(`
+    <div class="drawer-hero" style="background:linear-gradient(135deg,#2e90fa,#5b5bf0)"><button class="icon-btn" data-close><i data-lucide="x"></i></button>
+      <div class="kpi-icon"><i data-lucide="air-vent"></i></div><h2>${esc(a.codigo)}</h2><p>${esc(sala?.nome || 'Sem sala')} · ${fmtBtu(a.btu)}</p><span class="badge">${st.label}</span></div>
+    <div class="drawer-body">
+      <div class="alert ${d.state === 'vencida' ? 'red' : d.state === 'proxima' ? 'amber' : ''}" style="${d.state === 'emdia' ? 'background:var(--green-soft);color:var(--green)' : d.state === 'sem' || d.state === 'inativo' ? 'background:var(--gray-soft);color:var(--muted)' : ''}"><i data-lucide="${du.icon}"></i><div><b>${du.label}</b><br>${dueText(d)}${d.next ? ' · próxima em ' + d.next.toLocaleDateString('pt-BR') : ''}</div></div>
+      <div class="drawer-section"><h4>Localização</h4><div class="kv">${kv('Sala', esc(sala?.nome))}${kv('Líder da sala', esc(sala?.lider))}</div></div>
+      <div class="drawer-section"><h4>Aparelho</h4><div class="kv">${kv('Capacidade', fmtBtu(a.btu))}${kv('Tipo', esc(a.tipo))}${kv('Marca', esc(a.marca))}${kv('Modelo', esc(a.modelo))}</div></div>
+      <div class="drawer-section"><h4>Manutenção</h4><div class="kv">${kv('Última', fmtD(a.ultima_manutencao))}${kv('Próxima', d.next ? d.next.toLocaleDateString('pt-BR') : '')}${kv('Periodicidade', a.periodicidade_meses + ' meses')}${kv('Registros', hist.length)}</div></div>
+      ${a.observacoes ? `<div class="drawer-section"><h4>Observações</h4><div class="kv"><div class="full"><b>${esc(a.observacoes).replace(/\n/g, '<br>')}</b></div></div></div>` : ''}
+      <div class="drawer-section"><h4>Histórico de manutenções</h4><div class="timeline">${hist.length ? hist.map(h => `<div class="tl-item"><div class="kpi-icon ${h.situacao === 'previsto' ? 'c-blue' : 'c-green'}"><i data-lucide="${h.situacao === 'previsto' ? 'calendar-clock' : 'wrench'}"></i></div><div class="tl-body"><b>${MANUT_TIPO[h.tipo] || h.tipo}</b> · ${fmtD(h.data)}${h.situacao === 'previsto' ? ' <span class="tag c-blue">Prevista</span>' : ''}<small>${esc([h.empresa, h.responsavel].filter(Boolean).join(' · ') || '')}</small>${h.descricao ? `<small>${esc(h.descricao)}</small>` : ''}</div></div>`).join('') : '<span class="muted">Nenhuma manutenção registrada.</span>'}</div></div>
+    </div>
+    <div class="drawer-foot"><button class="btn ghost" data-edit><i data-lucide="pencil"></i> Editar</button><button class="btn primary" data-manut><i data-lucide="wrench"></i> Registrar manutenção</button></div>`);
+  const dr = $('#drawer');
+  $('[data-edit]', dr).onclick = () => { closeDrawer(); setTimeout(() => arForm(a), 200); };
+  $('[data-manut]', dr).onclick = () => { closeDrawer(); setTimeout(() => manutForm([id]), 200); };
+}
+
 /* ================= Problemas ================= */
 function renderProblems(v) {
   const defects = state.devices.filter(hasDefect);
   const incons = state.devices.filter(d => issuesOf(d).length);
   const tab = state.probTab;
+  const arProb = state.ars.filter(a => arIssues(a).filter(x => x !== 'Sem sala').length);
   const list = tab === 'defeitos' ? defects : incons;
   v.innerHTML = `
     <div class="page-head"><div><h1>Problemas</h1><p>Defeitos registrados e dados que precisam ser revisados</p></div></div>
-    <div class="tabs"><button data-tab="defeitos" class="${tab === 'defeitos' ? 'active' : ''}"><i data-lucide="wrench"></i> Defeitos <em>${defects.length}</em></button><button data-tab="inconsistentes" class="${tab === 'inconsistentes' ? 'active' : ''}"><i data-lucide="file-warning"></i> Dados inconsistentes <em>${incons.length}</em></button></div>
-    <div class="prob-list">${list.length ? list.map((d, i) => {
+    <div class="tabs"><button data-tab="defeitos" class="${tab === 'defeitos' ? 'active' : ''}"><i data-lucide="wrench"></i> Defeitos <em>${defects.length}</em></button><button data-tab="inconsistentes" class="${tab === 'inconsistentes' ? 'active' : ''}"><i data-lucide="file-warning"></i> Dados inconsistentes <em>${incons.length}</em></button><button data-tab="ar" class="${tab === 'ar' ? 'active' : ''}"><i data-lucide="air-vent"></i> Ar-condicionados <em>${arProb.length}</em></button></div>
+    ${tab === 'ar' ? arProblemsHTML(arProb) : ''}<div class="prob-list ${tab === 'ar' ? 'hidden' : ''}">${tab !== 'ar' && list.length ? list.map((d, i) => {
       const iss = issuesOf(d);
       return `<div class="card prob ${tab === 'defeitos' ? '' : 'inc'}" data-id="${d.id}" style="animation-delay:${Math.min(i, 20) * 30}ms">
         ${tipoIcon(d.tipo, tab === 'defeitos' ? 'c-red' : 'c-amber')}
@@ -834,8 +1106,9 @@ function renderProblems(v) {
           ${tab === 'defeitos' ? `<button class="btn ghost sm" data-fix><i data-lucide="check-check"></i> Resolvido</button>` : ''}
           <button class="icon-btn" data-edit title="Editar"><i data-lucide="pencil"></i></button>
         </div></div>`;
-    }).join('') : `<div class="card empty"><div class="kpi-icon c-green"><i data-lucide="party-popper"></i></div><b>Nenhum problema por aqui!</b><span>Tudo certo nesta categoria.</span></div>`}</div>`;
+    }).join('') : tab === 'ar' ? '' : `<div class="card empty"><div class="kpi-icon c-green"><i data-lucide="party-popper"></i></div><b>Nenhum problema por aqui!</b><span>Tudo certo nesta categoria.</span></div>`}</div>`;
   $$('[data-tab]', v).forEach(b => b.onclick = () => { state.probTab = b.dataset.tab; route(); });
+  $$('[data-arp]', v).forEach(p => p.onclick = e => { const id = p.dataset.arp; if (e.target.closest('[data-manut]')) return manutForm([id]); showAr(id); });
   $$('.prob', v).forEach(p => p.onclick = async e => {
     const id = p.dataset.id;
     if (e.target.closest('[data-edit]')) return editDevice(id);
@@ -853,7 +1126,11 @@ function renderProblems(v) {
 }
 
 /* ================= Histórico ================= */
-const FIELD_LABEL = Object.fromEntries([...FIELDS.map(f => [f.k, f.label]), ['status', 'Status'], ['tipo', 'Tipo'], ['defeitos', 'Defeitos'], ['observacoes', 'Observações'], ['sala_id', 'Sala']]);
+const FIELD_LABEL = Object.fromEntries([...FIELDS.map(f => [f.k, f.label]), ['status', 'Status'], ['tipo', 'Tipo'], ['defeitos', 'Defeitos'], ['observacoes', 'Observações'], ['sala_id', 'Sala'], ['btu', 'BTU'], ['codigo', 'Código'], ['ultima_manutencao', 'Última manutenção'], ['periodicidade_meses', 'Periodicidade (meses)']]);
+function arProblemsHTML(list) {
+  if (!list.length) return `<div class="card empty"><div class="kpi-icon c-green"><i data-lucide="party-popper"></i></div><b>Todos os ar-condicionados em dia!</b></div>`;
+  return `<div class="prob-list">${list.map((a, i) => { const d = arDue(a); return `<div class="card prob ${d.state === 'vencida' || a.status === 'defeito' ? '' : 'inc'}" data-arp="${a.id}" style="animation-delay:${Math.min(i, 20) * 30}ms"><div class="kpi-icon c-blue"><i data-lucide="air-vent"></i></div><div class="prob-main"><b>${esc(a.codigo)} · ${esc(salaName(a.sala_id) || 'Sem sala')}</b> <span class="badge c-${AR_STATUS[a.status].color}">${AR_STATUS[a.status].label}</span><p>${fmtBtu(a.btu)} · ${esc(a.marca || '')} · ${dueText(d)}</p><div class="prob-issues">${arIssues(a).filter(x => x !== 'Sem sala').map(x => `<span class="tag c-${/vencida|defeito/i.test(x) ? 'red' : 'amber'}">${esc(x)}</span>`).join('')}</div></div><div class="row-actions" style="opacity:1"><button class="btn ghost sm" data-manut><i data-lucide="wrench"></i> Registrar manutenção</button></div></div>`; }).join('')}</div>`;
+}
 function timelineItem(h) {
   const cfg = { criado: ['c-green', 'plus', 'cadastrou'], editado: ['c-blue', 'pencil', 'editou'], excluido: ['c-red', 'trash-2', 'excluiu'] }[h.acao] || ['c-gray', 'circle', h.acao];
   const fmt = (k, v) => v == null || v === '' ? '∅' : k === 'status' ? (STATUS[v]?.label || v) : k === 'sala_id' ? (salaName(v) || 'sala removida') : String(v);
