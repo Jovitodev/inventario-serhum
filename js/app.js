@@ -935,23 +935,30 @@ function renderAdmins(v) {
 const SITE_URL = 'https://jovitodev.github.io/inventario-serhum/';
 function inviteModal(a) {
   if (!a) return;
-  const nome = (a.nome || '').split(' ')[0];
-  const from = (state.me?.nome || state.user.email).split(' ')[0];
-  const subject = 'Acesso ao Inventário de T.I da Serhum';
-  const body = `Olá${nome ? ', ' + nome : ''}!
+  const nome = a.nome || '';
+  const from = state.me?.nome || state.user.email;
+  const subject = 'Liberação de acesso – Sistema de Inventário de T.I | Serhum';
+  const body = `Prezado(a)${nome ? ' ' + nome : ''},
 
-Você foi adicionado(a) como ${a.role === 'owner' ? 'administrador(a) principal' : 'administrador(a)'} do Inventário de T.I da Serhum (notebooks e celulares corporativos).
+Informamos que foi concedido a você o perfil de ${a.role === 'owner' ? 'Administrador(a) Principal' : 'Administrador(a)'} no Sistema de Inventário de T.I da Serhum, destinado ao controle dos notebooks e celulares corporativos da empresa.
 
-Para acessar:
-1. Abra o link: ${SITE_URL}
-2. Clique em "Primeiro acesso"
-3. Use este e-mail (${a.email}) e crie a sua senha
-4. Confirme pelo link que chegará no seu e-mail e depois entre normalmente
+Para realizar o primeiro acesso, siga as orientações abaixo:
 
-Se você já usa o Portal Serhum com este e-mail, basta clicar em "Entrar" com a mesma senha.
+1. Acesse o sistema pelo endereço: ${SITE_URL}
+2. Selecione a opção "Primeiro acesso".
+3. Informe o e-mail corporativo ${a.email} e cadastre uma senha pessoal.
+4. Confirme o cadastro por meio do link que será enviado para este e-mail.
+5. Após a confirmação, utilize a opção "Entrar" com o e-mail e a senha cadastrados.
 
-Abraço,
-${from}`;
+Caso já possua acesso ao Portal Serhum com este mesmo e-mail, utilize diretamente a opção "Entrar" com a senha já existente.
+
+Ressaltamos que as informações disponíveis no sistema são de uso interno e confidencial, não devendo ser compartilhadas com terceiros.
+
+Em caso de dúvidas, permanecemos à disposição.
+
+Atenciosamente,
+${from}
+Setor de Tecnologia da Informação – Serhum`;
   const enc = encodeURIComponent;
   const gmail = `https://mail.google.com/mail/?view=cm&fs=1&to=${enc(a.email)}&su=${enc(subject)}&body=${enc(body)}`;
   const outlook = `https://outlook.office.com/mail/deeplink/compose?to=${enc(a.email)}&subject=${enc(subject)}&body=${enc(body)}`;
