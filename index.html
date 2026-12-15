@@ -8,7 +8,7 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236366f1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='2' y='4' width='20' height='13' rx='2'/><path d='M2 20h20'/></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=5">
+  <link rel="stylesheet" href="css/style.css?v=6">
   <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
 </head>
 <body>
@@ -56,6 +56,13 @@
   <div id="app" class="app hidden">
     <aside class="sidebar" id="sidebar">
       <div class="brand"><div class="brand-icon"><i data-lucide="laptop"></i></div><div><strong>Inventário</strong><small>Serhum · T.I</small></div></div>
+      <div class="side-search">
+        <i data-lucide="search"></i>
+        <input id="globalSearch" type="search" placeholder="Buscar…">
+        <kbd>Ctrl K</kbd>
+      </div>
+      <button class="btn primary block side-new" id="newBtn"><i data-lucide="plus"></i><span>Novo dispositivo</span></button>
+      <small class="side-label">Menu</small>
       <nav>
         <a href="#/dashboard" data-route="dashboard"><i data-lucide="layout-dashboard"></i><span>Dashboard</span></a>
         <a href="#/dispositivos" data-route="dispositivos"><i data-lucide="list"></i><span>Dispositivos</span><em id="navCount"></em></a>
@@ -65,6 +72,10 @@
         <a href="#/historico" data-route="historico"><i data-lucide="history"></i><span>Histórico</span></a>
         <a href="#/admins" data-route="admins"><i data-lucide="shield-check"></i><span>Administradores</span></a>
       </nav>
+      <div class="side-tools">
+        <button id="refreshBtn" title="Atualizar dados"><i data-lucide="refresh-cw"></i><span>Atualizar</span></button>
+        <button id="themeBtn" title="Tema claro/escuro"><i data-lucide="moon"></i><span>Tema</span></button>
+      </div>
       <div class="sidebar-foot">
         <div class="me"><div class="avatar" id="meAvatar"></div><div><b id="meName"></b><small id="meRole"></small></div></div>
         <button class="icon-btn" title="Sair" data-logout><i data-lucide="log-out"></i></button>
@@ -73,18 +84,7 @@
     <div class="overlay" id="sideOverlay"></div>
 
     <main class="main">
-      <header class="topbar">
-        <button class="icon-btn mobile-only" id="menuBtn"><i data-lucide="menu"></i></button>
-        <div class="search-global">
-          <i data-lucide="search"></i>
-          <input id="globalSearch" type="search" placeholder="Buscar patrimônio, usuário, serial, modelo…  (Ctrl + K)">
-        </div>
-        <div class="top-actions">
-          <button class="icon-btn" id="refreshBtn" title="Atualizar dados"><i data-lucide="refresh-cw"></i></button>
-          <button class="icon-btn" id="themeBtn" title="Tema claro/escuro"><i data-lucide="moon"></i></button>
-          <button class="btn primary" id="newBtn"><i data-lucide="plus"></i><span>Novo dispositivo</span></button>
-        </div>
-      </header>
+      <button class="menu-fab mobile-only" id="menuBtn" title="Menu"><i data-lucide="menu"></i></button>
       <div id="view" class="view"></div>
     </main>
   </div>
@@ -96,6 +96,6 @@
   <!-- Toasts -->
   <div class="toasts" id="toasts"></div>
 
-  <script type="module" src="js/app.js?v=5"></script>
+  <script type="module" src="js/app.js?v=6"></script>
 </body>
 </html>
