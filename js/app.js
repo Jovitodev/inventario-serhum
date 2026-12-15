@@ -1318,7 +1318,29 @@ const applyTheme = t => {
   document.documentElement.dataset.theme = t; localStorage.setItem('inv-theme', t);
   $('#themeBtn').innerHTML = `<i data-lucide="${t === 'dark' ? 'sun' : 'moon'}"></i>`; $('#themeBtn').title = t === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'; icons();
 };
-$('#themeBtn').onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+$('#themeBtn').onclick = () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  const r = $('#themeBtn').getBoundingClientRect();
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return applyTheme(next);
+  const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const nextBg = next === 'dark' ? '#0f1220' : '#f4f6fb';
+  // gota caindo
+  const drop = document.createElement('div');
+  drop.className = 'theme-drop'; drop.style.cssText = `left:${x}px;top:${y}px;--c:${nextBg}`;
+  document.body.appendChild(drop);
+  setTimeout(() => {
+    drop.remove();
+    const ring = document.createElement('div');
+    ring.className = 'theme-ripple'; ring.style.cssText = `left:${x}px;top:${y}px;--c:${next === 'dark' ? '#7c5cff' : '#6d4bff'}`;
+    document.body.appendChild(ring); setTimeout(() => ring.remove(), 1100);
+    const vt = document.startViewTransition(() => applyTheme(next));
+    vt.ready.then(() => document.documentElement.animate(
+      { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${R * 0.18}px at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`], offset: [0, 0.25, 1] },
+      { duration: 850, easing: 'cubic-bezier(.65,0,.35,1)', pseudoElement: '::view-transition-new(root)' }
+    ));
+  }, 380);
+};
 applyTheme(localStorage.getItem('inv-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
 icons();
 

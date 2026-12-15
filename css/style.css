@@ -551,3 +551,31 @@ tbody tr:hover .row-actions { opacity: 1; }
   .search-global input::placeholder { color: transparent; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* ---------- Animação de gota ao trocar o tema ---------- */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { z-index: 9999; }
+::view-transition-old(root) { z-index: 1; }
+.theme-drop {
+  position: fixed; z-index: 10000; width: 16px; height: 16px; margin: -8px 0 0 -8px; pointer-events: none;
+  background: var(--c); border: 2px solid var(--primary);
+  border-radius: 0 50% 50% 50%; transform: rotate(45deg);
+  box-shadow: 0 4px 14px rgba(108, 75, 255, .45);
+  animation: dropFall .38s cubic-bezier(.55,0,1,.45) forwards;
+}
+@keyframes dropFall {
+  0%   { translate: 0 -90px; scale: .4 .6; opacity: 0; }
+  30%  { opacity: 1; }
+  80%  { translate: 0 -6px; scale: .85 1.15; }
+  100% { translate: 0 0; scale: 1.3 .7; opacity: 1; }
+}
+.theme-ripple {
+  position: fixed; z-index: 10001; width: 20px; height: 20px; margin: -10px 0 0 -10px; pointer-events: none;
+  border-radius: 50%; border: 3px solid var(--c); opacity: .9;
+  animation: dropRipple 1.05s cubic-bezier(.2,.7,.3,1) forwards;
+}
+.theme-ripple::after {
+  content: ''; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid var(--c);
+  animation: dropRipple 1.05s .14s cubic-bezier(.2,.7,.3,1) forwards; opacity: .7;
+}
+@keyframes dropRipple { to { transform: scale(9); opacity: 0; border-width: 1px; } }
