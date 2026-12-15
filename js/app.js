@@ -733,11 +733,24 @@ function renderAdmins(v) {
     <div class="page-head"><div><h1>Administradores</h1><p>Pessoas com acesso ao sistema</p></div>
       ${owner ? `<div class="actions"><button class="btn primary" id="addAdm"><i data-lucide="user-plus"></i> Adicionar administrador</button></div>` : ''}</div>
     <div class="info-box"><i data-lucide="info"></i><div>Para dar acesso a alguém: <b>1)</b> adicione o e-mail da pessoa aqui; <b>2)</b> ela abre o site, clica em <b>Primeiro acesso</b> e cria a própria senha com esse mesmo e-mail. ${owner ? '' : '<br><b>Somente o administrador principal pode adicionar ou remover administradores.</b>'}</div></div>
-    <div class="card">${state.admins.map((a, i) => `<div class="admin-row" style="animation-delay:${i * 50}ms"><div class="avatar" style="${a.role === 'owner' ? '' : 'background:linear-gradient(135deg,#5b5bf0,#9e5cf7)'}">${initials(a.nome || a.email)}</div>
-      <div><b>${esc(a.nome || a.email.split('@')[0])} ${a.email === state.user.email.toLowerCase() ? '<span class="tag c-primary">você</span>' : ''}</b><small>${esc(a.email)} · desde ${new Date(a.created_at).toLocaleDateString('pt-BR')}</small></div>
-      <span class="badge ${a.role === 'owner' ? 'c-amber' : 'c-primary'} plain"><i data-lucide="${a.role === 'owner' ? 'crown' : 'shield'}"></i>${a.role === 'owner' ? 'Principal' : 'Administrador'}</span>
-      ${owner && a.email !== state.user.email.toLowerCase() ? `<button class="icon-btn" data-role="${esc(a.email)}" title="${a.role === 'owner' ? 'Tornar administrador comum' : 'Tornar administrador principal'}"><i data-lucide="${a.role === 'owner' ? 'arrow-down-circle' : 'crown'}"></i></button><button class="icon-btn danger" data-rm="${esc(a.email)}" title="Remover acesso"><i data-lucide="user-x"></i></button>` : ''}
-    </div>`).join('')}</div>`;
+    <div class="admin-grid">${state.admins.map((a, i) => {
+      const isMe = a.email === state.user.email.toLowerCase(), isOwner = a.role === 'owner';
+      return `<div class="card admin-card ${isOwner ? 'owner' : ''}" style="animation-delay:${i * 60}ms">
+        <div class="admin-top">
+          <div class="avatar lg" style="${isOwner ? '' : 'background:linear-gradient(135deg,#5b5bf0,#9e5cf7)'}">${initials(a.nome || a.email)}</div>
+          <span class="badge ${isOwner ? 'c-amber' : 'c-primary'} plain"><i data-lucide="${isOwner ? 'crown' : 'shield'}"></i>${isOwner ? 'Principal' : 'Administrador'}</span>
+        </div>
+        <div class="admin-info">
+          <b>${esc(a.nome || a.email.split('@')[0])}${isMe ? ' <span class="tag c-primary">você</span>' : ''}</b>
+          <small><i data-lucide="mail"></i>${esc(a.email)}</small>
+          <small><i data-lucide="calendar"></i>Desde ${new Date(a.created_at).toLocaleDateString('pt-BR')}</small>
+        </div>
+        ${owner && !isMe ? `<div class="admin-actions">
+          <button class="btn ghost sm" data-role="${esc(a.email)}"><i data-lucide="${isOwner ? 'arrow-down-circle' : 'crown'}"></i>${isOwner ? 'Tornar comum' : 'Tornar principal'}</button>
+          <button class="btn ghost sm danger-ghost" data-rm="${esc(a.email)}"><i data-lucide="user-x"></i>Remover</button>
+        </div>` : ''}
+      </div>`;
+    }).join('')}</div>`;
   if (!owner) return;
   $('#addAdm').onclick = () => {
     const m = openModal(`

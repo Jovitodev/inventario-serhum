@@ -334,11 +334,20 @@ tbody tr:hover .row-actions { opacity: 1; }
 .diff span { color: var(--muted); font-weight: 600; min-width: 90px; }
 
 /* ---------- Admins ---------- */
-.admin-row { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-bottom: 1px solid var(--border); animation: rowIn .35s var(--ease) both; }
-.admin-row:last-child { border-bottom: 0; }
-.admin-row div { flex: 1; min-width: 0; }
-.admin-row b { display: block; }
-.admin-row small { color: var(--muted); }
+.admin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.admin-card { padding: 20px; display: flex; flex-direction: column; gap: 16px; position: relative; overflow: hidden; animation: rise .45s var(--ease) both; transition: transform .25s var(--ease), box-shadow .25s; }
+.admin-card:hover { transform: translateY(-3px); box-shadow: 0 12px 30px rgba(16,24,40,.12); }
+.admin-card::before { content: ''; position: absolute; inset: 0 0 auto; height: 4px; background: linear-gradient(90deg, var(--primary), var(--primary-2)); }
+.admin-card.owner::before { background: linear-gradient(90deg, #f79009, #f04438); }
+.admin-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.avatar.lg { width: 52px; height: 52px; font-size: 17px; border-radius: 16px; }
+.admin-info { display: grid; gap: 6px; min-width: 0; }
+.admin-info b { font-size: 15.5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.admin-info small { color: var(--muted); font-size: 12.5px; display: flex; align-items: center; gap: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-info small svg { width: 14px; height: 14px; }
+.admin-actions { display: flex; gap: 8px; padding-top: 14px; border-top: 1px dashed var(--border); margin-top: auto; }
+.admin-actions .btn { flex: 1; }
+.btn.danger-ghost:hover { border-color: var(--red); color: var(--red); background: var(--red-soft); }
 .info-box { display: flex; gap: 12px; padding: 14px 16px; border-radius: 12px; background: var(--blue-soft); color: var(--text); font-size: 13px; line-height: 1.55; margin-bottom: 18px; }
 .info-box svg { color: var(--blue); margin-top: 2px; }
 
