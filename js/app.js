@@ -424,7 +424,7 @@ function renderDevices(v) {
 }
 
 function tableHTML(list) {
-  const cols = [['patrimonio', 'Patrimônio'], ['marca', 'Marca / Modelo'], ['utilizador', 'Utilizador'], ['status', 'Status'], ['ram', 'Config.'], ['so', 'SO'], ['serial', 'S/N'], ['senha', 'Senha'], ['defeitos', 'Condição']];
+  const cols = [['patrimonio', 'Patrimônio'], ['marca', 'Marca / Modelo'], ['utilizador', 'Utilizador'], ['status', 'Status'], ['ram', 'Config.'], ['senha', 'Senha'], ['defeitos', 'Condição']];
   const s = state.sort;
   return `<div class="card table-wrap"><table><thead><tr>${cols.map(([k, l]) => `<th data-sort="${k}" class="${s.k === k ? 'sorted' : ''}">${l} <span class="sort">${s.k === k ? (s.dir > 0 ? '▲' : '▼') : '↕'}</span></th>`).join('')}<th></th></tr></thead><tbody>
   ${list.map((d, i) => {
@@ -432,13 +432,11 @@ function tableHTML(list) {
     return `<tr data-id="${d.id}" style="animation-delay:${Math.min(i, 25) * 15}ms">
       <td><div class="pat">${tipoIcon(d.tipo)}${esc(d.patrimonio)}</div></td>
       <td><b>${esc(d.marca || '—')}</b><div class="cell-sub">${esc(d.modelo || '')}</div></td>
-      <td>${d.utilizador ? esc(d.utilizador) : `<span class="muted">${esc(d.setor || '—')}</span>`}</td>
+      <td class="wrap">${d.utilizador ? esc(d.utilizador) : `<span class="muted">${esc(d.setor || '—')}</span>`}</td>
       <td>${statusBadge(d.status)}</td>
-      <td>${d.tipo === 'celular' ? `${esc(d.armazenamento || '—')}<div class="cell-sub">${esc(d.operadora || '')} ${esc(d.linha || '')}</div>` : `${esc(d.ram || '—')} · ${esc(d.armazenamento || '—')}<div class="cell-sub">${esc(d.velocidade || '')} ${d.slots ? '· ' + esc(d.slots) : ''}</div>`}</td>
-      <td>${esc(d.so || '—')}</td>
-      <td><span class="cell-sub">${esc(d.serial || (d.imei || '—'))}</span></td>
+      <td class="wrap">${d.tipo === 'celular' ? `${esc(d.armazenamento || '—')}<div class="cell-sub">${esc(d.operadora || '')} ${esc(d.linha || '')}</div>` : `${esc(d.ram || '—')} · ${esc(d.armazenamento || '—')}<div class="cell-sub">${esc(d.velocidade || '')} ${d.slots ? '· ' + esc(d.slots) : ''}</div>`}</td>
       <td>${secretHTML(d.senha)}</td>
-      <td>${hasDefect(d) ? `<span class="badge c-red plain"><i data-lucide="wrench"></i>${esc(d.defeitos.length > 22 ? d.defeitos.slice(0, 22) + '…' : d.defeitos)}</span>` : iss.length ? `<span class="badge c-amber plain" title="${esc(iss.join('\n'))}"><i data-lucide="file-warning"></i>${iss.length} aviso(s)</span>` : `<span class="badge c-green plain"><i data-lucide="check"></i>OK</span>`}</td>
+      <td>${hasDefect(d) ? `<span class="badge c-red plain" title="${esc(d.defeitos)}"><i data-lucide="wrench"></i>${esc(d.defeitos.length > 16 ? d.defeitos.slice(0, 16) + '…' : d.defeitos)}</span>` : iss.length ? `<span class="badge c-amber plain" title="${esc(iss.join('\n'))}"><i data-lucide="file-warning"></i>${iss.length} aviso(s)</span>` : `<span class="badge c-green plain"><i data-lucide="check"></i>OK</span>`}</td>
       <td><div class="row-actions"><button class="icon-btn" data-edit title="Editar"><i data-lucide="pencil"></i></button><button class="icon-btn danger" data-del title="Excluir"><i data-lucide="trash-2"></i></button></div></td>
     </tr>`;
   }).join('')}</tbody></table></div>`;

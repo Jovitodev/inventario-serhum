@@ -242,12 +242,16 @@ textarea.input { min-height: 80px; resize: vertical; }
 
 /* ---------- Table ---------- */
 .table-wrap { overflow: auto; border-radius: var(--radius); }
-table { width: 100%; border-collapse: collapse; min-width: 980px; }
+table { width: 100%; border-collapse: collapse; min-width: 760px; }
 th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; padding: 12px 14px; background: var(--surface-2); border-bottom: 1px solid var(--border); white-space: nowrap; cursor: pointer; user-select: none; position: sticky; top: 0; }
 th:hover { color: var(--primary); }
 th .sort { opacity: .4; margin-left: 2px; }
 th.sorted .sort { opacity: 1; color: var(--primary); }
-td { padding: 12px 14px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+td { padding: 11px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th { padding: 12px; }
+td.wrap { white-space: normal; min-width: 120px; max-width: 170px; line-height: 1.35; }
+td .badge.plain { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.row-actions .icon-btn { width: 30px; height: 30px; }
 tbody tr { cursor: pointer; transition: background .15s; animation: rowIn .35s var(--ease) both; }
 tbody tr:hover { background: var(--surface-2); }
 tbody tr:hover .row-actions { opacity: 1; }
