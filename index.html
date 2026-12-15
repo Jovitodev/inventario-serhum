@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inventário Serhum · Notebooks e Celulares</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236366f1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='2' y='4' width='20' height='13' rx='2'/><path d='M2 20h20'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+</head>
+<body>
+  <!-- Splash -->
+  <div id="splash" class="splash">
+    <div class="splash-logo"><i data-lucide="laptop"></i></div>
+    <div class="splash-bar"><span></span></div>
+  </div>
+
+  <!-- Login -->
+  <section id="auth" class="auth hidden">
+    <div class="auth-bg"><span></span><span></span><span></span></div>
+    <div class="auth-card">
+      <div class="brand big"><div class="brand-icon"><i data-lucide="laptop"></i></div><div><strong>Inventário</strong><small>Serhum · Patrimônio de T.I</small></div></div>
+      <div class="auth-tabs">
+        <button class="active" data-mode="login">Entrar</button>
+        <button data-mode="signup">Primeiro acesso</button>
+      </div>
+      <form id="authForm" autocomplete="on">
+        <label class="field"><span>E-mail</span>
+          <div class="input-icon"><i data-lucide="mail"></i><input type="email" name="email" required placeholder="voce@serhum.com.br" autocomplete="username"></div>
+        </label>
+        <label class="field" id="pwField"><span>Senha</span>
+          <div class="input-icon"><i data-lucide="lock"></i><input type="password" name="password" minlength="6" required placeholder="••••••••" autocomplete="current-password"><button type="button" class="eye" data-eye><i data-lucide="eye"></i></button></div>
+        </label>
+        <p class="auth-hint" id="authHint">Acesso restrito a administradores cadastrados.</p>
+        <button class="btn primary block" type="submit" id="authSubmit"><span>Entrar</span><i data-lucide="arrow-right"></i></button>
+        <button type="button" class="link" id="forgotBtn">Esqueci minha senha</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Sem permissão -->
+  <section id="denied" class="auth hidden">
+    <div class="auth-bg"><span></span><span></span><span></span></div>
+    <div class="auth-card center">
+      <div class="denied-icon"><i data-lucide="shield-x"></i></div>
+      <h2>Acesso não autorizado</h2>
+      <p>A conta <b id="deniedEmail"></b> não está na lista de administradores. Peça ao administrador principal para liberar seu e-mail.</p>
+      <button class="btn ghost block" data-logout><i data-lucide="log-out"></i> Sair</button>
+    </div>
+  </section>
+
+  <!-- App -->
+  <div id="app" class="app hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand"><div class="brand-icon"><i data-lucide="laptop"></i></div><div><strong>Inventário</strong><small>Serhum · T.I</small></div></div>
+      <nav>
+        <a href="#/dashboard" data-route="dashboard"><i data-lucide="layout-dashboard"></i><span>Dashboard</span></a>
+        <a href="#/dispositivos" data-route="dispositivos"><i data-lucide="list"></i><span>Dispositivos</span><em id="navCount"></em></a>
+        <a href="#/kanban" data-route="kanban"><i data-lucide="columns-3"></i><span>Kanban</span></a>
+        <a href="#/problemas" data-route="problemas"><i data-lucide="triangle-alert"></i><span>Problemas</span><em id="navProblems" class="warn"></em></a>
+        <a href="#/historico" data-route="historico"><i data-lucide="history"></i><span>Histórico</span></a>
+        <a href="#/admins" data-route="admins"><i data-lucide="shield-check"></i><span>Administradores</span></a>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="me"><div class="avatar" id="meAvatar"></div><div><b id="meName"></b><small id="meRole"></small></div></div>
+        <button class="icon-btn" title="Sair" data-logout><i data-lucide="log-out"></i></button>
+      </div>
+    </aside>
+    <div class="overlay" id="sideOverlay"></div>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-btn mobile-only" id="menuBtn"><i data-lucide="menu"></i></button>
+        <div class="search-global">
+          <i data-lucide="search"></i>
+          <input id="globalSearch" type="search" placeholder="Buscar patrimônio, usuário, serial, modelo…  (Ctrl + K)">
+        </div>
+        <div class="top-actions">
+          <button class="icon-btn" id="refreshBtn" title="Atualizar dados"><i data-lucide="refresh-cw"></i></button>
+          <button class="icon-btn" id="themeBtn" title="Tema claro/escuro"><i data-lucide="moon"></i></button>
+          <button class="btn primary" id="newBtn"><i data-lucide="plus"></i><span>Novo dispositivo</span></button>
+        </div>
+      </header>
+      <div id="view" class="view"></div>
+    </main>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal-wrap hidden" id="modal"><div class="modal" role="dialog" aria-modal="true"></div></div>
+  <!-- Drawer -->
+  <div class="drawer-wrap hidden" id="drawer"><aside class="drawer"></aside></div>
+  <!-- Toasts -->
+  <div class="toasts" id="toasts"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
