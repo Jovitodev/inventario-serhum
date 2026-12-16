@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=16';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=17';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -475,7 +475,7 @@ function renderDevices(v) {
 function tableHTML(list) {
   const cols = [['patrimonio', 'Patrimônio'], ['marca', 'Marca / Modelo'], ['utilizador', 'Utilizador'], ['status', 'Status'], ['ram', 'Config.'], ['senha', 'Senha'], ['defeitos', 'Condição']];
   const s = state.sort;
-  return `<div class="card table-wrap"><table><thead><tr>${cols.map(([k, l]) => `<th data-sort="${k}" class="${s.k === k ? 'sorted' : ''}">${l} <span class="sort">${s.k === k ? (s.dir > 0 ? '▲' : '▼') : '↕'}</span></th>`).join('')}<th></th></tr></thead><tbody>
+  return `<div class="card table-wrap"><table class="dev-table"><thead><tr>${cols.map(([k, l]) => `<th data-sort="${k}" class="${s.k === k ? 'sorted' : ''}">${l} <span class="sort">${s.k === k ? (s.dir > 0 ? '▲' : '▼') : '↕'}</span></th>`).join('')}<th></th></tr></thead><tbody>
   ${list.map((d, i) => {
     const iss = issuesOf(d);
     return `<tr data-id="${d.id}" style="animation-delay:${Math.min(i, 25) * 15}ms">
