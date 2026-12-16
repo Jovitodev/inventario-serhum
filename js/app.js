@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=14';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=15';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -1547,3 +1547,135 @@ icons();
 
 // fallback: se não houver evento de sessão em 4s, mostra login
 setTimeout(() => { if (!$('#splash').classList.contains('out')) showScreen('auth'); }, 4000);
+
+/* ================= Listas com pesquisa e campos numéricos ================= */
+// Toda <select class="input"> vira uma lista moderna: abre um painel animado e, com mais de 7 opções, tem pesquisa.
+// A <select> original continua no formulário (escondida), então valores, filtros e eventos "change" funcionam igual.
+const SEL_VALUE = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+let comboOpen = null;
+function enhanceSelect(sel) {
+  if (sel.dataset.combo || sel.multiple) return;
+  sel.dataset.combo = '1';
+  const box = document.createElement('div');
+  box.className = 'combo';
+  sel.parentNode.insertBefore(box, sel);
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'input combo-btn';
+  btn.setAttribute('aria-haspopup', 'listbox');
+  btn.innerHTML = '<span class="combo-label"></span><i data-lucide="chevron-down" class="combo-chev"></i>';
+  box.append(btn, sel);
+  sel.classList.add('combo-native');
+  sel.tabIndex = -1;
+  const sync = () => {
+    const o = sel.options[sel.selectedIndex];
+    const lab = btn.querySelector('.combo-label');
+    lab.textContent = o ? o.textContent : '';
+    lab.classList.toggle('ph', !sel.value);
+    btn.disabled = sel.disabled;
+  };
+  Object.defineProperty(sel, 'value', { configurable: true, get() { return SEL_VALUE.get.call(this); }, set(v) { SEL_VALUE.set.call(this, v); sync(); } });
+  new MutationObserver(sync).observe(sel, { childList: true, subtree: true, attributes: true });
+  sel.addEventListener('change', sync);
+  sync();
+  btn.onclick = () => openCombo(sel, btn);
+  btn.onkeydown = e => { if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); openCombo(sel, btn); } };
+  icons();
+}
+function closeCombo() {
+  if (!comboOpen) return;
+  const { panel, btn } = comboOpen;
+  comboOpen = null;
+  btn.classList.remove('open');
+  btn.setAttribute('aria-expanded', 'false');
+  panel.classList.add('out');
+  setTimeout(() => panel.remove(), 160);
+}
+document.addEventListener('mousedown', e => { if (comboOpen && !comboOpen.panel.contains(e.target) && !comboOpen.btn.contains(e.target)) closeCombo(); }, true);
+document.addEventListener('scroll', e => { if (comboOpen && !comboOpen.panel.contains(e.target)) closeCombo(); }, true);
+window.addEventListener('resize', closeCombo);
+function openCombo(sel, btn) {
+  if (comboOpen?.sel === sel) return closeCombo();
+  closeCombo();
+  const opts = [...sel.options].map(o => ({ i: o.index, label: o.textContent, dis: o.disabled, n: norm(o.textContent) }));
+  const searchable = opts.length > 7;
+  const panel = document.createElement('div');
+  panel.className = 'combo-panel';
+  panel.innerHTML = `${searchable ? '<div class="combo-search"><i data-lucide="search"></i><input placeholder="Pesquisar…" autocomplete="off" spellcheck="false"></div>' : ''}<div class="combo-list" role="listbox"></div>`;
+  document.body.appendChild(panel);
+  const list = $('.combo-list', panel), inp = $('input', panel);
+  let shown = opts, active = Math.max(0, opts.findIndex(o => o.i === sel.selectedIndex));
+  const q = () => norm(inp?.value || '').trim();
+  const hl = label => {
+    const s = q(); const i = s ? norm(label).indexOf(s) : -1;
+    return i < 0 ? esc(label) : esc(label.slice(0, i)) + '<mark>' + esc(label.slice(i, i + s.length)) + '</mark>' + esc(label.slice(i + s.length));
+  };
+  const render = () => {
+    list.innerHTML = shown.length
+      ? shown.map((o, k) => `<div class="combo-opt${o.i === sel.selectedIndex ? ' sel' : ''}${k === active ? ' active' : ''}${o.dis ? ' dis' : ''}" data-k="${k}" role="option"><span>${hl(o.label)}</span>${o.i === sel.selectedIndex ? '<i data-lucide="check"></i>' : ''}</div>`).join('')
+      : '<div class="combo-empty"><i data-lucide="search-x"></i> Nada encontrado</div>';
+    icons();
+    list.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
+  };
+  const pick = o => {
+    if (!o || o.dis) return;
+    if (sel.selectedIndex !== o.i) { sel.selectedIndex = o.i; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+    closeCombo(); btn.focus();
+  };
+  list.onmousedown = e => e.preventDefault();
+  list.onclick = e => { const el = e.target.closest('[data-k]'); if (el) pick(shown[+el.dataset.k]); };
+  list.onmousemove = e => { const el = e.target.closest('[data-k]'); if (el && +el.dataset.k !== active) { list.querySelector('.active')?.classList.remove('active'); el.classList.add('active'); active = +el.dataset.k; } };
+  const key = e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(shown.length - 1, active + 1); render(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(0, active - 1); render(); }
+    else if (e.key === 'Enter') { e.preventDefault(); pick(shown[active]); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeCombo(); btn.focus(); }
+    else if (e.key === 'Tab') closeCombo();
+  };
+  if (inp) { inp.oninput = () => { const s = q(); shown = s ? opts.filter(o => o.n.includes(s)) : opts; active = 0; render(); }; inp.onkeydown = key; }
+  else { panel.tabIndex = -1; panel.onkeydown = key; }
+  render();
+  const r = btn.getBoundingClientRect();
+  const w = Math.max(r.width, 220);
+  const h = Math.min(panel.offsetHeight, 340), below = innerHeight - r.bottom, up = below < h + 12 && r.top > below;
+  panel.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+  panel.style.width = w + 'px';
+  if (up) panel.style.bottom = (innerHeight - r.top + 6) + 'px'; else panel.style.top = (r.bottom + 6) + 'px';
+  panel.classList.toggle('up', up);
+  comboOpen = { sel, btn, panel };
+  btn.classList.add('open');
+  btn.setAttribute('aria-expanded', 'true');
+  (inp || panel).focus({ preventScroll: true });
+}
+// Campos numéricos: troca as setinhas do navegador por botões no visual do sistema
+function enhanceNumber(inp) {
+  if (inp.dataset.num) return;
+  inp.dataset.num = '1';
+  let host = inp.parentElement;
+  if (!host.classList.contains('input-suffix')) {
+    host = document.createElement('div');
+    host.className = 'num-wrap';
+    inp.parentNode.insertBefore(host, inp);
+    host.appendChild(inp);
+  }
+  host.classList.add('has-step');
+  const st = document.createElement('div');
+  st.className = 'num-step';
+  st.innerHTML = '<button type="button" tabindex="-1" data-d="1" aria-label="Aumentar"><i data-lucide="chevron-up"></i></button><button type="button" tabindex="-1" data-d="-1" aria-label="Diminuir"><i data-lucide="chevron-down"></i></button>';
+  host.appendChild(st);
+  st.onmousedown = e => e.preventDefault();
+  st.onclick = e => {
+    const b = e.target.closest('[data-d]'); if (!b) return;
+    try { if (+b.dataset.d > 0) inp.stepUp(); else inp.stepDown(); } catch { inp.value = (Number(inp.value) || 0) + Number(b.dataset.d); }
+    inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true }));
+    b.animate([{ transform: 'scale(.8)' }, { transform: 'scale(1)' }], { duration: 160 });
+  };
+  icons();
+}
+const enhanceAll = root => {
+  if (!(root instanceof Element)) return;
+  (root.matches('select.input') ? [root] : $$('select.input', root)).forEach(enhanceSelect);
+  (root.matches('input.input[type=number]') ? [root] : $$('input.input[type=number]', root)).forEach(enhanceNumber);
+};
+new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(enhanceAll))).observe(document.body, { childList: true, subtree: true });
+enhanceAll(document.body);
