@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=19';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -47,6 +47,8 @@ const state = {
   devices: [], admins: [], history: [], salas: [], ars: [], arManut: [],
   arTab: 'aparelhos', arF: { q: '', sala: '', due: '' },
   view: 'table',
+  page: 1,
+  pageSize: 20,
   filters: { q: '', tipo: '', status: '', marca: '', so: '', ram: '', flag: '', sala: '' },
   sort: { k: 'patrimonio', dir: 1 },
   kanbanTipo: '', kanbanQ: '',
@@ -328,64 +330,101 @@ function route() {
   fn(v); icons();
 }
 window.addEventListener('hashchange', route);
-const go = (r, filters) => { if (filters) Object.assign(state.filters, { q: '', tipo: '', status: '', marca: '', so: '', ram: '', flag: '', sala: '' }, filters); location.hash = '#/' + r; if (location.hash === '#/' + r) route(); };
+const go = (r, filters) => { if (filters) state.page = 1; if (filters) Object.assign(state.filters, { q: '', tipo: '', status: '', marca: '', so: '', ram: '', flag: '', sala: '' }, filters); location.hash = '#/' + r; if (location.hash === '#/' + r) route(); };
 
 /* ================= Dashboard ================= */
 function renderDashboard(v) {
   const D = state.devices;
   const count = f => D.filter(f).length;
+  const total = D.length || 1;
   const defects = D.filter(hasDefect);
   const incons = D.filter(d => issuesOf(d).length);
+  const ok = count(d => !hasDefect(d) && !issuesOf(d).length);
+  const health = Math.round(ok / total * 100);
   const valor = D.reduce((s, d) => s + (+d.valor || 0), 0);
+  const acLate = state.ars.filter(a => ['vencida', 'proxima'].includes(arDue(a).state));
+  const nAr = state.ars.length || 1;
   const kpis = [
-    { l: 'Total de dispositivos', v: D.length, i: 'boxes', c: 'c-primary', go: () => go('dispositivos', {}) },
-    { l: 'Notebooks', v: count(d => d.tipo === 'notebook'), i: 'laptop', c: 'c-blue', go: () => go('dispositivos', { tipo: 'notebook' }) },
-    { l: 'Celulares', v: count(d => d.tipo === 'celular'), i: 'smartphone', c: 'c-purple', go: () => go('dispositivos', { tipo: 'celular' }) },
-    { l: 'Disponíveis', v: count(d => d.status === 'disponivel'), i: 'package-check', c: 'c-green', go: () => go('dispositivos', { status: 'disponivel' }) },
-    { l: 'Com defeito', v: defects.length, i: 'triangle-alert', c: 'c-red', go: () => go('problemas') },
-    { l: 'Dados inconsistentes', v: incons.length, i: 'file-warning', c: 'c-amber', go: () => { state.probTab = 'inconsistentes'; go('problemas'); } },
-    { l: 'Ar-condicionados', v: state.ars.length, i: 'air-vent', c: 'c-blue', go: () => { state.arF.due = ''; go('ar'); } },
-    { l: 'Manutenção de AC pendente', v: state.ars.filter(a => ['vencida', 'proxima'].includes(arDue(a).state)).length, i: 'clock-alert', c: 'c-red', go: () => { state.arTab = 'aparelhos'; state.arF.due = state.ars.some(a => arDue(a).state === 'vencida') ? 'vencida' : 'proxima'; go('ar'); } },
+    { l: 'Total de dispositivos', v: D.length, i: 'boxes', hex: '#5b5bf0', sub: `${state.salas.length} sala(s) cadastrada(s)`, go: () => go('dispositivos', {}) },
+    { l: 'Notebooks', v: count(d => d.tipo === 'notebook'), i: 'laptop', hex: '#2e90fa', of: total, go: () => go('dispositivos', { tipo: 'notebook' }) },
+    { l: 'Celulares', v: count(d => d.tipo === 'celular'), i: 'smartphone', hex: '#9e5cf7', of: total, go: () => go('dispositivos', { tipo: 'celular' }) },
+    { l: 'Disponíveis', v: count(d => d.status === 'disponivel'), i: 'package-check', hex: '#12b76a', of: total, go: () => go('dispositivos', { status: 'disponivel' }) },
+    { l: 'Com defeito', v: defects.length, i: 'triangle-alert', hex: '#f04438', of: total, go: () => go('problemas') },
+    { l: 'Dados inconsistentes', v: incons.length, i: 'file-warning', hex: '#f79009', of: total, go: () => { state.probTab = 'inconsistentes'; go('problemas'); } },
+    { l: 'Ar-condicionados', v: state.ars.length, i: 'air-vent', hex: '#06aed4', sub: `${state.ars.filter(a => arDue(a).state === 'emdia').length} com manutenção em dia`, go: () => { state.arF.due = ''; go('ar'); } },
+    { l: 'Manutenção de AC pendente', v: acLate.length, i: 'clock-alert', hex: '#f04438', of: nAr, go: () => { state.arTab = 'aparelhos'; state.arF.due = state.ars.some(a => arDue(a).state === 'vencida') ? 'vencida' : 'proxima'; go('ar'); } },
   ];
   const st = Object.entries(STATUS).map(([k, s]) => ({ k, ...s, n: count(d => d.status === k) }));
-  let acc = 0; const total = D.length || 1;
-  const grad = st.filter(s => s.n).map(s => { const a = acc; acc += s.n / total * 360; return `${s.hex} ${a}deg ${acc}deg`; }).join(',') || 'var(--border) 0 360deg';
-  const brands = uniq('marca').map(m => ({ m, n: count(d => (d.marca || '').trim() === m) })).sort((a, b) => b.n - a.n).slice(0, 7);
-  const maxB = Math.max(1, ...brands.map(b => b.n));
-  const rams = uniq('ram').map(m => ({ m, n: count(d => (d.ram || '').trim() === m) })).sort((a, b) => b.n - a.n).slice(0, 6);
-  const maxR = Math.max(1, ...rams.map(b => b.n));
-  const sos = uniq('so').map(m => ({ m, n: count(d => (d.so || '').trim() === m) })).sort((a, b) => b.n - a.n);
-  const maxS = Math.max(1, ...sos.map(b => b.n));
-  const recent = [...D].sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)).slice(0, 8);
+  let acc = 0;
+  const grad = st.filter(s => s.n).map(s => { const a0 = acc; acc += s.n / total * 360; return `${s.hex} ${a0}deg ${acc}deg`; }).join(',') || 'var(--border) 0 360deg';
+  const groupBy = key => uniq(key).map(m => ({ m, n: count(d => (d[key] || '').trim() === m) })).sort((x, y) => y.n - x.n);
+  const brands = groupBy('marca').slice(0, 6), rams = groupBy('ram').slice(0, 5), sos = groupBy('so').slice(0, 4);
+  const salasTop = state.salas.map(s => ({ s, n: count(d => d.sala_id === s.id) })).filter(x => x.n).sort((x, y) => y.n - x.n).slice(0, 5);
+  const recent = [...D].sort((x, y) => new Date(y.updated_at) - new Date(x.updated_at)).slice(0, 6);
+  const bars = (arr, attr, grad2) => { const mx = Math.max(1, ...arr.map(x => x.n)); return arr.length ? arr.map(x => `<div class="bar-row" ${attr}="${esc(x.id || x.m)}"><span title="${esc(x.m)}">${esc(x.m)}</span><div class="bar-track"><div class="bar-fill" data-w="${x.n / mx * 100}" style="background:${grad2}"></div></div><b>${x.n}</b></div>`).join('') : '<p class="muted dash-empty">Sem dados ainda.</p>'; };
+  const hour = new Date().getHours();
+  const hello = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
+  const first = (state.me?.nome || state.me?.email || '').split(/[ @.]/)[0];
+  const today = (s => s[0].toUpperCase() + s.slice(1))(new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }));
+  const attention = defects.length + acLate.length;
+  const healthColor = health >= 80 ? '#12b76a' : health >= 60 ? '#f79009' : '#f04438';
 
   v.innerHTML = `
-    <div class="page-head"><div><h1>Dashboard</h1><p>Visão geral do patrimônio de T.I da Serhum</p></div>
-      <div class="actions"><button class="btn ghost" id="expBtn"><i data-lucide="download"></i> Exportar CSV</button></div></div>
-    <div class="kpis">${kpis.map((k, i) => `<div class="card kpi" data-k="${i}" style="animation-delay:${i * 60}ms"><div class="kpi-icon ${k.c}"><i data-lucide="${k.i}"></i></div><div><b data-count="${k.v}">0</b><span>${k.l}</span></div></div>`).join('')}</div>
-    <div class="grid-2">
-      <div class="card card-pad"><h3><i data-lucide="pie-chart"></i> Status dos dispositivos <small>clique para filtrar</small></h3>
-        <div class="donut-wrap"><div class="donut" style="background:conic-gradient(${grad})"><div class="donut-center"><b>${D.length}</b><span>dispositivos</span></div></div>
-        <div class="legend">${st.map(s => `<div data-st="${s.k}"><i style="background:${s.hex}"></i>${s.label}<b>${s.n}</b></div>`).join('')}</div></div>
-        <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border);display:flex;justify-content:space-between;color:var(--muted);font-size:13px"><span>Valor estimado registrado</span><b style="color:var(--text)">${money(valor)}</b></div>
+    <div class="dash-hero">
+      <div class="dash-hero-main">
+        <span class="dash-date"><i data-lucide="calendar-days"></i>${today}</span>
+        <h1>${hello}, ${esc(first)}!</h1>
+        <p>${attention ? `Há <b>${attention}</b> item(ns) precisando de atenção: ${defects.length} dispositivo(s) com defeito${acLate.length ? ` e ${acLate.length} ar-condicionado(s) com manutenção pendente` : ''}.` : 'Tudo em ordem: nenhum defeito ou manutenção pendente.'}</p>
+        <div class="dash-hero-actions">
+          <button class="btn hero-btn" id="dNew"><i data-lucide="plus"></i> Novo dispositivo</button>
+          <button class="btn hero-ghost" id="dProb"><i data-lucide="triangle-alert"></i> Ver problemas</button>
+          <button class="btn hero-ghost" id="expBtn"><i data-lucide="download"></i> Exportar CSV</button>
+        </div>
       </div>
-      <div class="card card-pad"><h3><i data-lucide="bell-ring"></i> Alertas <small>${defects.length} defeito(s)</small></h3>
-        <div class="mini-list">${defects.length ? defects.map(d => `<div class="mini-item" data-id="${d.id}"><div class="kpi-icon c-red"><i data-lucide="wrench"></i></div><div><b>${esc(d.patrimonio)} · ${esc(d.marca || '')} ${esc(d.modelo || '')}</b><small>${esc(d.defeitos)}</small></div>${statusBadge(d.status)}</div>`).join('') : `<div class="empty"><div class="kpi-icon c-green"><i data-lucide="party-popper"></i></div><b>Nenhum defeito!</b></div>`}</div>
+      <div class="dash-health" title="Dispositivos sem defeito e sem dados inconsistentes">
+        <div class="ring" style="--p:${health};--rc:${healthColor}"><div><b data-count="${health}">0</b><small>%</small></div></div>
+        <span>Saúde do parque</span><small>${ok} de ${D.length} sem problemas</small>
+      </div>
+    </div>
+    <div class="kpis">${kpis.map((k, i) => {
+      const pct = k.of ? Math.round(k.v / k.of * 100) : null;
+      return `<div class="card kpi" data-k="${i}" style="--kc:${k.hex};animation-delay:${i * 50}ms">
+        <div class="kpi-top"><div class="kpi-ico"><i data-lucide="${k.i}"></i></div><i data-lucide="arrow-up-right" class="kpi-go"></i></div>
+        <b data-count="${k.v}">0</b><span>${k.l}</span>
+        ${pct !== null ? `<div class="kpi-bar"><div style="width:${pct}%"></div></div><small>${pct}% do total</small>` : `<small class="kpi-sub">${k.sub}</small>`}
+      </div>`; }).join('')}</div>
+    <div class="grid-2">
+      <div class="card card-pad"><h3><span class="h3-ico"><i data-lucide="pie-chart"></i></span> Status dos dispositivos <small>clique para filtrar</small></h3>
+        <div class="donut-wrap"><div class="donut" style="background:conic-gradient(${grad})"><div class="donut-center"><b>${D.length}</b><span>dispositivos</span></div></div>
+        <div class="legend">${st.map(s => `<div data-st="${s.k}"><i style="background:${s.hex}"></i><span>${s.label}</span><div class="legend-bar"><div style="width:${s.n / total * 100}%;background:${s.hex}"></div></div><b>${s.n}</b></div>`).join('')}</div></div>
+        <div class="dash-foot"><span><i data-lucide="wallet"></i> Valor estimado registrado</span><b>${money(valor)}</b></div>
+      </div>
+      <div class="card card-pad"><h3><span class="h3-ico red"><i data-lucide="bell-ring"></i></span> Alertas <small>${defects.length + acLate.length} item(ns)</small></h3>
+        <div class="mini-list">${defects.length || acLate.length ? [
+          ...acLate.map(a => { const du = DUE[arDue(a).state]; return `<div class="mini-item" data-ar="${a.id}"><div class="kpi-icon c-blue"><i data-lucide="air-vent"></i></div><div><b>${esc(a.codigo)} · ${esc(salaName(a.sala_id) || 'Sem sala')}</b><small>Manutenção do ar-condicionado</small></div><span class="tag c-${du.color}">${du.label}</span></div>`; }),
+          ...defects.map(d => `<div class="mini-item" data-id="${d.id}"><div class="kpi-icon c-red"><i data-lucide="wrench"></i></div><div><b>${esc(d.patrimonio)} · ${esc(d.marca || '')} ${esc(d.modelo || '')}</b><small>${esc(d.defeitos)}</small></div>${statusBadge(d.status)}</div>`)].join('')
+          : '<div class="dash-ok"><i data-lucide="party-popper"></i><b>Nenhum alerta</b><span>Todos os dispositivos estão sem defeitos.</span></div>'}</div>
       </div>
     </div>
     <div class="grid-3">
-      <div class="card card-pad"><h3><i data-lucide="tag"></i> Por marca</h3><div class="bars">${brands.map(b => `<div class="bar-row" data-marca="${esc(b.m)}"><span>${esc(b.m)}</span><div class="bar-track"><div class="bar-fill" data-w="${b.n / maxB * 100}"></div></div><b>${b.n}</b></div>`).join('')}</div></div>
-      <div class="card card-pad"><h3><i data-lucide="memory-stick"></i> Memória RAM</h3><div class="bars">${rams.map(b => `<div class="bar-row" data-ram="${esc(b.m)}"><span>${esc(b.m)}</span><div class="bar-track"><div class="bar-fill" data-w="${b.n / maxR * 100}" style="background:linear-gradient(90deg,#12b76a,#2e90fa)"></div></div><b>${b.n}</b></div>`).join('')}</div>
-        <h3 style="margin-top:22px"><i data-lucide="monitor"></i> Sistema operacional</h3><div class="bars">${sos.map(b => `<div class="bar-row" data-so="${esc(b.m)}"><span>${esc(b.m)}</span><div class="bar-track"><div class="bar-fill" data-w="${b.n / maxS * 100}" style="background:linear-gradient(90deg,#f79009,#f04438)"></div></div><b>${b.n}</b></div>`).join('')}</div></div>
-      <div class="card card-pad"><h3><i data-lucide="activity"></i> Atualizados recentemente</h3><div class="mini-list">${recent.map(d => `<div class="mini-item" data-id="${d.id}">${tipoIcon(d.tipo)}<div><b>${esc(d.patrimonio)}</b><small>${esc(d.utilizador || STATUS[d.status]?.label)}</small></div><time>${ago(d.updated_at)}</time></div>`).join('')}</div></div>
+      <div class="card card-pad"><h3><span class="h3-ico"><i data-lucide="tag"></i></span> Por marca</h3><div class="bars">${bars(brands, 'data-marca', 'linear-gradient(90deg,#5b5bf0,#9e5cf7)')}</div>
+        <h3 class="mt"><span class="h3-ico cyan"><i data-lucide="door-open"></i></span> Salas com mais dispositivos</h3><div class="bars">${bars(salasTop.map(x => ({ m: x.s.nome, n: x.n, id: x.s.id })), 'data-sala', 'linear-gradient(90deg,#06aed4,#2e90fa)')}</div></div>
+      <div class="card card-pad"><h3><span class="h3-ico purple"><i data-lucide="memory-stick"></i></span> Memória RAM</h3><div class="bars">${bars(rams, 'data-ram', 'linear-gradient(90deg,#9e5cf7,#ee46bc)')}</div>
+        <h3 class="mt"><span class="h3-ico green"><i data-lucide="monitor"></i></span> Sistema operacional</h3><div class="bars">${bars(sos, 'data-so', 'linear-gradient(90deg,#12b76a,#06aed4)')}</div></div>
+      <div class="card card-pad"><h3><span class="h3-ico amber"><i data-lucide="activity"></i></span> Atualizados recentemente</h3><div class="mini-list">${recent.map(d => `<div class="mini-item" data-id="${d.id}">${tipoIcon(d.tipo)}<div><b>${esc(d.patrimonio)}</b><small>${esc(d.utilizador || STATUS[d.status]?.label)}</small></div><time>${ago(d.updated_at)}</time></div>`).join('')}</div></div>
     </div>`;
   $$('.kpi', v).forEach(el => el.onclick = () => kpis[el.dataset.k].go());
   $$('[data-st]', v).forEach(el => el.onclick = () => go('dispositivos', { status: el.dataset.st }));
   $$('[data-marca]', v).forEach(el => el.onclick = () => go('dispositivos', { marca: el.dataset.marca }));
   $$('[data-ram]', v).forEach(el => el.onclick = () => go('dispositivos', { ram: el.dataset.ram }));
   $$('[data-so]', v).forEach(el => el.onclick = () => go('dispositivos', { so: el.dataset.so }));
+  $$('[data-sala]', v).forEach(el => el.onclick = () => { go('salas'); setTimeout(() => showSala(el.dataset.sala), 350); });
   $$('[data-id]', v).forEach(el => el.onclick = () => showDevice(el.dataset.id));
+  $$('[data-ar]', v).forEach(el => el.onclick = () => showAr(el.dataset.ar));
   $('#expBtn', v).onclick = () => exportCSV(state.devices);
-  requestAnimationFrame(() => setTimeout(() => $$('.bar-fill', v).forEach(b => b.style.width = b.dataset.w + '%'), 50));
+  $('#dNew', v).onclick = () => $('#newBtn').click();
+  $('#dProb', v).onclick = () => go('problemas');
+  requestAnimationFrame(() => setTimeout(() => $$('.bar-fill', v).forEach(el => el.style.width = el.dataset.w + '%'), 50));
   $$('[data-count]', v).forEach(el => countUp(el, +el.dataset.count));
 }
 function countUp(el, to) {
@@ -437,6 +476,7 @@ function renderDevices(v) {
         <button class="chip ${f.tipo === 'notebook' ? 'active' : ''}" data-tipo="notebook"><i data-lucide="laptop"></i>Notebooks</button>
         <button class="chip ${f.tipo === 'celular' ? 'active' : ''}" data-tipo="celular"><i data-lucide="smartphone"></i>Celulares</button>
       </div>
+      <button class="chip f-toggle" id="fTog"><i data-lucide="sliders-horizontal"></i>Filtros<em id="fCount"></em></button>
       <select class="input" data-f="status"><option value="">Todos os status</option>${Object.entries(STATUS).map(([k, s]) => `<option value="${k}" ${f.status === k ? 'selected' : ''}>${s.label}</option>`).join('')}</select>
       <select class="input" data-f="marca">${opt(uniq('marca'), f.marca, 'Todas as marcas')}</select>
       <select class="input" data-f="so">${opt(uniq('so'), f.so, 'Todos os SO')}</select>
@@ -459,19 +499,45 @@ function renderDevices(v) {
     $('#clearF').classList.toggle('hidden', !Object.values(state.filters).some(Boolean));
     const L = $('#list');
     if (!list.length) { L.innerHTML = `<div class="card empty"><div class="kpi-icon c-gray"><i data-lucide="search-x"></i></div><b>Nada encontrado</b><span>Ajuste os filtros ou cadastre um novo dispositivo.</span></div>`; icons(); return; }
-    L.innerHTML = state.view === 'table' ? tableHTML(list) : cardsHTML(list);
+    const pages = Math.max(1, Math.ceil(list.length / state.pageSize));
+    if (state.page > pages) state.page = pages;
+    const from = (state.page - 1) * state.pageSize, slice = list.slice(from, from + state.pageSize);
+    const view = matchMedia('(max-width: 760px)').matches ? 'cards' : state.view;
+    L.innerHTML = (view === 'table' ? tableHTML(slice) : cardsHTML(slice)) + pagerHTML(list.length, from, slice.length, pages);
     bindList(L); icons();
+    $$('[data-pg]', L).forEach(b => b.onclick = () => {
+      const p = b.dataset.pg; state.page = p === 'prev' ? state.page - 1 : p === 'next' ? state.page + 1 : +p;
+      draw(); $('#list').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    const ps = $('#pgSize', L); if (ps) ps.onchange = () => { state.pageSize = +ps.value; state.page = 1; draw(); };
   };
-  $('#fq').oninput = debounce(e => { state.filters.q = e.target.value; draw(); }, 150);
-  $$('[data-tipo]', v).forEach(b => b.onclick = () => { state.filters.tipo = b.dataset.tipo; $$('[data-tipo]', v).forEach(x => x.classList.toggle('active', x === b)); draw(); });
-  $$('[data-f]', v).forEach(s => s.onchange = () => { state.filters[s.dataset.f] = s.value; draw(); });
+  $('#fq').oninput = debounce(e => { if (e.isTrusted) state.page = 1; state.filters.q = e.target.value; draw(); }, 150);
+  $$('[data-tipo]', v).forEach(b => b.onclick = () => { state.page = 1; state.filters.tipo = b.dataset.tipo; $$('[data-tipo]', v).forEach(x => x.classList.toggle('active', x === b)); draw(); });
+  $$('[data-f]', v).forEach(s => s.onchange = () => { state.page = 1; state.filters[s.dataset.f] = s.value; draw(); });
   $$('[data-view]', v).forEach(b => b.onclick = () => { state.view = b.dataset.view; $$('[data-view]', v).forEach(x => x.classList.toggle('active', x === b)); draw(); });
   $('#clearF').onclick = () => { go('dispositivos', {}); };
+  const fCount = () => { const n = ['status', 'marca', 'so', 'ram', 'sala', 'flag'].filter(k => state.filters[k]).length; $('#fCount').textContent = n || ''; };
+  fCount(); $$('[data-f]', v).forEach(s => s.addEventListener('change', fCount));
+  $('#fTog').onclick = () => $('.toolbar', v).classList.toggle('f-open');
   $('#expBtn').onclick = () => exportCSV(filtered());
   $('#impBtn').onclick = importCSV;
   draw();
 }
 
+function pagerHTML(n, from, shown, pages) {
+  const p = state.page;
+  const nums = [];
+  for (let i = 1; i <= pages; i++) if (i === 1 || i === pages || Math.abs(i - p) <= 1) nums.push(i); else if (nums[nums.length - 1] !== '…') nums.push('…');
+  return `<div class="pager">
+    <span class="pager-info">Mostrando <b>${from + 1}–${from + shown}</b> de <b>${n}</b></span>
+    <div class="pager-pages">
+      <button class="pg" data-pg="prev" ${p <= 1 ? 'disabled' : ''} title="Página anterior"><i data-lucide="chevron-left"></i></button>
+      ${nums.map(x => x === '…' ? '<span class="pg-gap">…</span>' : `<button class="pg ${x === p ? 'active' : ''}" data-pg="${x}">${x}</button>`).join('')}
+      <button class="pg" data-pg="next" ${p >= pages ? 'disabled' : ''} title="Próxima página"><i data-lucide="chevron-right"></i></button>
+    </div>
+    <label class="pager-size">Por página <select class="input" id="pgSize">${[10, 20, 50, 100].map(s => `<option value="${s}" ${s === state.pageSize ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+  </div>`;
+}
 function tableHTML(list) {
   const cols = [['patrimonio', 'Patrimônio'], ['marca', 'Marca / Modelo'], ['utilizador', 'Utilizador'], ['status', 'Status'], ['ram', 'Config.'], ['senha', 'Senha'], ['defeitos', 'Condição']];
   const s = state.sort;
