@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=14';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -171,7 +171,7 @@ function setAuthMode(mode) {
   $('#authSubmit span').textContent = mode === 'login' ? 'Entrar' : 'Criar minha senha';
   $('#authHint').textContent = mode === 'login'
     ? 'Acesso restrito a administradores cadastrados.'
-    : 'Use o e-mail que foi liberado como administrador e crie sua senha. Você receberá um e-mail de confirmação.';
+    : 'Use o e-mail que foi liberado como administrador e crie sua senha. O acesso é liberado na hora.';
   $('#forgotBtn').classList.toggle('hidden', mode !== 'login');
   $('[name=password]').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
 }
@@ -191,7 +191,7 @@ $('#authForm').onsubmit = async e => {
     } else {
       const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
       if (error) throw error;
-      if (!data.session) { toast('success', 'Conta criada!', 'Confirme pelo link enviado ao seu e-mail e depois entre.'); setAuthMode('login'); }
+      if (!data.session) { toast('success', 'Conta criada!', 'Agora entre com o seu e-mail e a senha que você criou.'); setAuthMode('login'); }
     }
   } catch (err) {
     const msg = /Invalid login/i.test(err.message) ? 'E-mail ou senha incorretos.'
@@ -1413,10 +1413,7 @@ Para realizar o primeiro acesso, siga as orientações abaixo:
 1. Acesse o sistema pelo endereço: ${SITE_URL}
 2. Selecione a opção "Primeiro acesso".
 3. Informe o e-mail corporativo ${a.email} e cadastre uma senha pessoal.
-4. Confirme o cadastro por meio do link que será enviado para este e-mail.
-5. Após a confirmação, utilize a opção "Entrar" com o e-mail e a senha cadastrados.
-
-Caso já possua acesso ao Portal Serhum com este mesmo e-mail, utilize diretamente a opção "Entrar" com a senha já existente.
+4. Pronto: o acesso é liberado imediatamente. Nas próximas vezes, utilize a opção "Entrar" com o e-mail e a senha cadastrados.
 
 Ressaltamos que as informações disponíveis no sistema são de uso interno e confidencial, não devendo ser compartilhadas com terceiros.
 
