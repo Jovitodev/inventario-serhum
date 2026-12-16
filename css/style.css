@@ -729,3 +729,66 @@ tbody tr:hover .cfg-chip:not(.empty) { transform: translateY(-1px); }
 .dev-table .secret { justify-content: center; }
 .dev-table .cell-sub { justify-content: center; }
 .dev-table td .badge { margin: 0 auto; }
+
+/* ---------- Salas: cartão resumido e clicável ---------- */
+.sala-card { cursor: pointer; outline: none; position: relative; overflow: hidden; }
+.sala-card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; border: 1.5px solid transparent; pointer-events: none; transition: border-color .25s; }
+.sala-card:hover::after, .sala-card:focus-visible::after { border-color: color-mix(in srgb, var(--primary) 55%, transparent); }
+.sala-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 8px; }
+.sala-num { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }
+.sala-num svg { grid-row: span 2; width: 18px; height: 18px; }
+.sala-num b { font-size: 19px; line-height: 1.1; }
+.sala-num small { font-size: 11px; color: var(--muted); font-weight: 600; }
+.sala-num.blue svg { color: #3b82f6; } .sala-num.purple svg { color: #8b5cf6; } .sala-num.cyan svg { color: #06aed4; }
+.sala-bar { display: flex; gap: 3px; height: 8px; border-radius: 8px; overflow: hidden; }
+.sala-bar span { min-width: 6px; border-radius: 3px; transform-origin: left; animation: growX .7s var(--ease) both; }
+@keyframes growX { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.sala-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); margin-top: -6px; }
+.sala-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.sala-legend i { width: 8px; height: 8px; border-radius: 50%; }
+.sala-legend b { color: var(--text); }
+.sala-empty-mini { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12.5px; color: var(--muted); padding: 12px; border: 1.5px dashed var(--border); border-radius: 10px; }
+.sala-empty-mini svg { width: 15px; height: 15px; }
+.sala-alerts { display: flex; flex-wrap: wrap; gap: 6px; }
+.sala-alerts span { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 8px; }
+.sala-alerts span.c-red { background: var(--red-soft); }
+.sala-alerts span.c-amber { background: var(--amber-soft); }
+.sala-alerts svg { width: 13px; height: 13px; }
+.sala-foot { display: flex; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.sala-foot .btn { flex: 1; justify-content: center; }
+.sala-foot [data-open] svg { transition: transform .25s var(--ease); }
+.sala-card:hover .sala-foot [data-open] svg { transform: translateX(3px); }
+
+/* ---------- Painel da sala ---------- */
+.sala-hero p { display: flex; align-items: center; gap: 6px; }
+.sala-hero p svg { width: 15px; height: 15px; }
+.sala-hero-nums { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.sala-hero-nums span { background: rgba(255,255,255,.16); padding: 5px 11px; border-radius: 9px; font-size: 12.5px; }
+.sala-hero-nums span.warn { background: rgba(240,68,56,.35); }
+.sala-hero-nums b { font-size: 14px; margin-right: 2px; }
+.drawer-section h4 { display: flex; align-items: center; gap: 8px; }
+.sala-count { font-style: normal; font-size: 11px; padding: 1px 8px; border-radius: 20px; background: var(--primary-soft); color: var(--primary); letter-spacing: 0; text-transform: none; }
+.sala-search { margin-bottom: 10px; }
+.sala-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.sala-chips .chip { font-size: 12px; padding: 5px 10px; }
+.sala-chips .chip em { font-style: normal; opacity: .7; margin-left: 2px; }
+.sala-chips .chip .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.sala-list { display: grid; gap: 8px; }
+.sala-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); cursor: pointer; transition: border-color .2s, transform .2s var(--ease), box-shadow .2s; animation: rise .35s var(--ease) both; }
+.sala-row:hover { border-color: var(--primary); transform: translateX(2px); box-shadow: 0 6px 16px rgba(16,24,40,.08); }
+.sala-row.bad { border-left: 3px solid var(--red); }
+.sala-row .kpi-icon { width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0; }
+.sala-row .kpi-icon svg { width: 17px; height: 17px; }
+.sala-row-main { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.sala-row-main b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sala-row-main b span { font-weight: 500; color: var(--muted); font-size: 12.5px; margin-left: 4px; }
+.sala-row-main small { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--muted); }
+.sala-row-main small > * , .sala-row-main small { align-items: center; }
+.sala-row-main small svg { width: 12px; height: 12px; vertical-align: -2px; margin-right: 3px; }
+.sala-row-main small .c-red { font-weight: 700; }
+.sala-unlink { width: 30px; height: 30px; opacity: 0; transition: opacity .2s; }
+.sala-row:hover .sala-unlink { opacity: 1; }
+.sala-unlink:hover { color: var(--red) !important; background: var(--red-soft) !important; }
+.sala-row-go { width: 16px; height: 16px; color: var(--muted); }
+.sala-num small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sala-num { min-width: 0; }

@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=17';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=18';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -781,52 +781,110 @@ function renderSalas(v) {
     </div>` : ''}
     ${!state.salas.length ? `<div class="card empty"><div class="kpi-icon c-primary"><i data-lucide="door-open"></i></div><b>Nenhuma sala cadastrada</b><span>Cadastre as salas com o nome e o líder responsável e depois vincule os notebooks.</span><button class="btn primary" id="addSala2" style="margin-top:6px"><i data-lucide="plus"></i> Cadastrar primeira sala</button></div>`
     : !salas.length ? `<div class="card empty"><div class="kpi-icon c-gray"><i data-lucide="search-x"></i></div><b>Nenhuma sala encontrada</b></div>`
-    : `<div class="sala-grid">${salas.map((s, i) => {
-      const devs = state.devices.filter(d => d.sala_id === s.id);
-      const prob = devs.filter(d => hasDefect(d)).length;
-      const acs = state.ars.filter(a => a.sala_id === s.id);
-      const acLate = acs.filter(a => ['vencida', 'proxima'].includes(arDue(a).state)).length;
-      return `<div class="card sala-card" data-sala="${s.id}" style="animation-delay:${Math.min(i, 20) * 50}ms">
-        <div class="sala-head">
-          <div class="kpi-icon c-primary"><i data-lucide="door-open"></i></div>
-          <div class="sala-title"><b>${esc(s.nome)}</b><small><i data-lucide="user-round"></i>${s.lider ? esc(s.lider) : '<span class="muted">Sem líder definido</span>'}</small></div>
-          <div class="sala-menu"><button class="icon-btn" data-edit-sala title="Editar sala"><i data-lucide="pencil"></i></button><button class="icon-btn danger" data-del-sala title="Excluir sala"><i data-lucide="trash-2"></i></button></div>
-        </div>
-        <div class="sala-stats">
-          <span><i data-lucide="laptop"></i>${devs.filter(d => d.tipo === 'notebook').length} notebook(s)</span>
-          ${devs.some(d => d.tipo === 'celular') ? `<span><i data-lucide="smartphone"></i>${devs.filter(d => d.tipo === 'celular').length} celular(es)</span>` : ''}
-          ${acs.length ? `<span><i data-lucide="air-vent"></i>${acs.length} ar-condicionado(s)</span>` : ''}
-          ${prob ? `<span class="c-red"><i data-lucide="wrench"></i>${prob} com defeito</span>` : ''}
-          ${acLate ? `<span class="c-amber"><i data-lucide="clock-alert"></i>${acLate} AC com manutenção pendente</span>` : ''}
-        </div>
-        <div class="sala-devs">${devs.length ? devs.map(d => `<div class="sala-dev ${hasDefect(d) ? 'bad' : ''}" data-dev="${d.id}" title="${esc(d.marca || '')} ${esc(d.modelo || '')}">
-            <i data-lucide="${TIPO[d.tipo].icon}"></i><b>${esc(d.patrimonio)}</b><small>${esc(d.utilizador || STATUS[d.status].label)}</small>
-            <button data-unlink title="Desvincular da sala"><i data-lucide="x"></i></button></div>`).join('')
-          : '<p class="muted sala-empty">Nenhum dispositivo vinculado ainda.</p>'}${acs.map(a => { const du = DUE[arDue(a).state]; return `<div class="sala-dev ar" data-arc="${a.id}"><i data-lucide="air-vent"></i><b>${esc(a.codigo)}</b><small>${fmtBtu(a.btu)} · ${esc(a.marca || '')}</small><span class="tag c-${du.color}">${du.label}</span></div>`; }).join('')}</div>
-        <button class="btn ghost sm block" data-link><i data-lucide="link"></i> Vincular dispositivos</button>
-      </div>`;
-    }).join('')}</div>`}`;
+    : `<div class="sala-grid">${salas.map((s, i) => salaCardHTML(s, i)).join('')}</div>`}`;
   $('#addSala', v).onclick = () => salaForm();
   $('#addSala2', v) && ($('#addSala2', v).onclick = () => salaForm());
   $('#semSala', v) && ($('#semSala', v).onclick = () => go('dispositivos', { sala: '__none' }));
   $('#sq', v) && ($('#sq', v).oninput = debounce(e => { salaQ = e.target.value; renderSalas(v); icons(); const i = $('#sq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 200));
   $$('.sala-card', v).forEach(c => {
     const id = c.dataset.sala;
+    c.onclick = e => { if (!e.target.closest('button')) showSala(id); };
+    c.onkeydown = e => { if (e.key === 'Enter' && e.target === c) showSala(id); };
     $('[data-edit-sala]', c).onclick = () => salaForm(state.salas.find(s => s.id === id));
     $('[data-del-sala]', c).onclick = () => deleteSala(id);
     $('[data-link]', c).onclick = () => linkDevices(id);
-    $$('[data-arc]', c).forEach(el => el.onclick = () => showAr(el.dataset.arc));
-    $$('[data-dev]', c).forEach(el => el.onclick = async e => {
-      const did = el.dataset.dev;
-      if (e.target.closest('[data-unlink]')) {
-        el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.9)' }], { duration: 200, fill: 'forwards' });
-        if (await quickUpdate(did, { sala_id: null }, 'Desvinculado da sala')) setTimeout(route, 200);
-        return;
-      }
-      showDevice(did);
-    });
+    $('[data-open]', c).onclick = () => showSala(id);
   });
 }
+/* Cartão da sala: resumo limpo; o conteúdo completo abre no painel lateral */
+function salaCardHTML(s, i) {
+  const devs = state.devices.filter(d => d.sala_id === s.id);
+  const acs = state.ars.filter(a => a.sala_id === s.id);
+  const nb = devs.filter(d => d.tipo === 'notebook').length, cel = devs.length - nb;
+  const prob = devs.filter(hasDefect).length;
+  const acLate = acs.filter(a => ['vencida', 'proxima'].includes(arDue(a).state)).length;
+  const order = ['em_uso', 'disponivel', 'avaliacao', 'manutencao', 'baixa'];
+  const counts = order.map(k => [k, devs.filter(d => d.status === k).length]).filter(([, n]) => n);
+  const stat = (icon, n, label, cls) => `<div class="sala-num ${cls}"><i data-lucide="${icon}"></i><b>${n}</b><small>${label}</small></div>`;
+  return `<div class="card sala-card" data-sala="${s.id}" tabindex="0" role="button" aria-label="Abrir ${esc(s.nome)}" style="animation-delay:${Math.min(i, 20) * 50}ms">
+    <div class="sala-head">
+      <div class="kpi-icon c-primary"><i data-lucide="door-open"></i></div>
+      <div class="sala-title"><b>${esc(s.nome)}</b><small><i data-lucide="user-round"></i>${s.lider ? esc(s.lider) : '<span class="muted">Sem líder definido</span>'}</small></div>
+      <div class="sala-menu"><button class="icon-btn" data-edit-sala title="Editar sala"><i data-lucide="pencil"></i></button><button class="icon-btn danger" data-del-sala title="Excluir sala"><i data-lucide="trash-2"></i></button></div>
+    </div>
+    <div class="sala-nums">${stat('laptop', nb, 'Notebooks', 'blue')}${cel ? stat('smartphone', cel, 'Celulares', 'purple') : ''}${stat('air-vent', acs.length, 'Ar-cond.', 'cyan')}</div>
+    ${devs.length ? `<div class="sala-bar" title="${counts.map(([k, n]) => STATUS[k].label + ': ' + n).join(' · ')}">${counts.map(([k, n]) => `<span style="flex:${n};background:${STATUS[k].hex}"></span>`).join('')}</div>
+    <div class="sala-legend">${counts.map(([k, n]) => `<span><i style="background:${STATUS[k].hex}"></i>${STATUS[k].label} <b>${n}</b></span>`).join('')}</div>`
+    : '<div class="sala-empty-mini"><i data-lucide="package-open"></i>Nenhum dispositivo vinculado</div>'}
+    ${prob || acLate ? `<div class="sala-alerts">${prob ? `<span class="c-red"><i data-lucide="wrench"></i>${prob} com defeito</span>` : ''}${acLate ? `<span class="c-amber"><i data-lucide="clock-alert"></i>${acLate} AC com manutenção pendente</span>` : ''}</div>` : ''}
+    <div class="sala-foot"><button class="btn ghost sm" data-link><i data-lucide="link"></i> Vincular</button><button class="btn primary sm" data-open>Ver sala <i data-lucide="arrow-right"></i></button></div>
+  </div>`;
+}
+/* Painel da sala: tudo o que tem nela, com busca e filtro por status */
+function showSala(id, keep = {}) {
+  const s = state.salas.find(x => x.id === id); if (!s) return;
+  const devs = state.devices.filter(d => d.sala_id === id).sort((a, b) => patNum(a.patrimonio) - patNum(b.patrimonio));
+  const acs = state.ars.filter(a => a.sala_id === id);
+  const order = ['em_uso', 'disponivel', 'avaliacao', 'manutencao', 'baixa'];
+  const prob = devs.filter(hasDefect).length;
+  const chips = [['', 'Todos', devs.length], ...order.map(k => [k, STATUS[k].label, devs.filter(d => d.status === k).length]).filter(c => c[2]), ...(prob ? [['__def', 'Com defeito', prob]] : [])];
+  openDrawer(`
+    <div class="drawer-hero sala-hero"><button class="icon-btn" data-close><i data-lucide="x"></i></button>
+      <div class="kpi-icon"><i data-lucide="door-open"></i></div><h2>${esc(s.nome)}</h2>
+      <p><i data-lucide="user-round"></i> ${s.lider ? 'Líder: ' + esc(s.lider) : 'Sem líder definido'}</p>
+      <div class="sala-hero-nums"><span><b>${devs.filter(d => d.tipo === 'notebook').length}</b> notebooks</span>${devs.some(d => d.tipo === 'celular') ? `<span><b>${devs.filter(d => d.tipo === 'celular').length}</b> celulares</span>` : ''}<span><b>${acs.length}</b> ar-cond.</span>${prob ? `<span class="warn"><b>${prob}</b> com defeito</span>` : ''}</div>
+    </div>
+    <div class="drawer-body">
+      <div class="drawer-section">
+        <h4>Dispositivos <em class="sala-count" id="salaCount">${devs.length}</em></h4>
+        ${devs.length ? `<div class="search-local input-icon sala-search"><i data-lucide="search"></i><input class="input" id="salaQ" placeholder="Buscar patrimônio, marca ou pessoa…" autocomplete="off"></div>
+        <div class="sala-chips">${chips.map(([k, l, n]) => `<button class="chip${(keep.f || '') === k ? ' active' : ''}" data-f="${k}">${k && k !== '__def' ? `<i class="dot" style="background:${STATUS[k].hex}"></i>` : ''}${l} <em>${n}</em></button>`).join('')}</div>` : ''}
+        <div class="sala-list" id="salaList"></div>
+      </div>
+      <div class="drawer-section"><h4>Ar-condicionados <em class="sala-count">${acs.length}</em></h4>
+        <div class="sala-list">${acs.length ? acs.map(a => { const du = DUE[arDue(a).state]; return `<div class="sala-row" data-arc="${a.id}"><div class="kpi-icon c-blue"><i data-lucide="air-vent"></i></div><div class="sala-row-main"><b>${esc(a.codigo)}</b><small>${fmtBtu(a.btu)} · ${esc(a.marca || '')}</small></div><span class="tag c-${du.color}">${du.label}</span><i data-lucide="chevron-right" class="sala-row-go"></i></div>`; }).join('')
+          : '<div class="sala-empty">Nenhum ar-condicionado nesta sala.</div>'}</div>
+      </div>
+    </div>
+    <div class="drawer-foot"><button class="btn ghost" data-edit><i data-lucide="pencil"></i> Editar sala</button><button class="btn primary" data-link><i data-lucide="link"></i> Vincular dispositivos</button></div>`);
+  const dr = $('#drawer');
+  let f = keep.f || '', q = keep.q || '';
+  const list = $('#salaList', dr);
+  const draw = () => {
+    const nq = norm(q);
+    const rows = devs.filter(d => (!f || (f === '__def' ? hasDefect(d) : d.status === f)) && (!nq || norm([d.patrimonio, d.marca, d.modelo, d.utilizador, d.serial].join(' ')).includes(nq)));
+    $('#salaCount', dr).textContent = rows.length === devs.length ? devs.length : rows.length + ' de ' + devs.length;
+    list.innerHTML = !devs.length ? '<div class="sala-empty">Nenhum dispositivo vinculado. Use <b>Vincular dispositivos</b> abaixo.</div>'
+      : !rows.length ? '<div class="sala-empty">Nada encontrado com esse filtro.</div>'
+      : rows.map((d, i) => `<div class="sala-row${hasDefect(d) ? ' bad' : ''}" data-dev="${d.id}" style="animation-delay:${Math.min(i, 15) * 25}ms">
+          ${tipoIcon(d.tipo)}
+          <div class="sala-row-main"><b>${esc(d.patrimonio)} <span>${esc([d.marca, d.modelo].filter(Boolean).join(' '))}</span></b>
+            <small>${d.utilizador ? `<i data-lucide="user-round"></i>${esc(d.utilizador)}` : '<span class="muted">Sem utilizador</span>'}${hasDefect(d) ? `<span class="c-red"><i data-lucide="wrench"></i>${esc(d.defeitos)}</span>` : ''}</small></div>
+          ${statusBadge(d.status)}
+          <button class="icon-btn sala-unlink" data-unlink title="Desvincular da sala"><i data-lucide="unlink"></i></button>
+        </div>`).join('');
+    icons();
+  };
+  draw();
+  const qi = $('#salaQ', dr);
+  if (qi) { qi.value = q; qi.oninput = debounce(e => { q = e.target.value; draw(); }, 150); }
+  $$('.sala-chips .chip', dr).forEach(b => b.onclick = () => { f = b.dataset.f; $$('.sala-chips .chip', dr).forEach(x => x.classList.toggle('active', x === b)); draw(); });
+  list.onclick = async e => {
+    const row = e.target.closest('[data-dev]'); if (!row) return;
+    const did = row.dataset.dev;
+    if (e.target.closest('[data-unlink]')) {
+      const d = state.devices.find(x => x.id === did);
+      if (!await confirmBox({ title: `Desvincular ${esc(d.patrimonio)}?`, text: `O dispositivo sai da sala <b>${esc(s.nome)}</b>, mas continua cadastrado.`, ok: 'Desvincular', danger: false, icon: 'unlink' })) return;
+      if (await quickUpdate(did, { sala_id: null }, 'Desvinculado da sala')) { route(); showSala(id, { f, q }); }
+      return;
+    }
+    showDevice(did);
+  };
+  $$('[data-arc]', dr).forEach(el => el.onclick = () => showAr(el.dataset.arc));
+  $('[data-edit]', dr).onclick = () => { closeDrawer(); setTimeout(() => salaForm(s), 200); };
+  $('[data-link]', dr).onclick = () => { closeDrawer(); setTimeout(() => linkDevices(id), 200); };
+}
+
 function salaForm(s = null) {
   const isNew = !s;
   const m = openModal(`
