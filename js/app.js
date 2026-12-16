@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=18';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=19';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -710,13 +710,18 @@ function renderKanban(v) {
     const list = state.devices.filter(d => (!state.kanbanTipo || d.tipo === state.kanbanTipo) && (!q || norm([d.patrimonio, d.marca, d.modelo, d.utilizador, d.defeitos, d.setor].join(' ')).includes(q)));
     $('#kb').innerHTML = Object.entries(STATUS).map(([k, s], ci) => {
       const items = list.filter(d => d.status === k);
-      return `<div class="kcol" data-col="${k}" style="animation-delay:${ci * 70}ms"><div class="kcol-head"><span class="dot" style="background:${s.hex}"></span>${s.label}<em>${items.length}</em></div>
-        <div class="kcol-body">${items.map(d => `<div class="kcard" draggable="true" data-id="${d.id}">
-          <div class="kcard-top"><i data-lucide="${TIPO[d.tipo].icon}" style="width:15px;color:var(--muted)"></i><b>${esc(d.patrimonio)}</b><span class="tag c-gray">${esc(d.marca || '?')}</span></div>
-          <small>${esc(d.modelo || 'Modelo não informado')}${d.ram ? ' · ' + esc(d.ram) : ''}</small>
-          ${d.utilizador ? `<small style="display:flex;gap:6px;align-items:center;color:var(--text)"><i data-lucide="user" style="width:13px"></i>${esc(d.utilizador)}</small>` : ''}
-          ${hasDefect(d) ? `<div class="warn-line"><i data-lucide="wrench"></i>${esc(d.defeitos)}</div>` : ''}
-        </div>`).join('') || '<small class="muted" style="text-align:center;padding:20px 0">Solte cartões aqui</small>'}</div></div>`;
+      const def = items.filter(hasDefect).length;
+      return `<div class="kcol" data-col="${k}" style="--kc:${s.hex};animation-delay:${ci * 70}ms">
+        <div class="kcol-head"><div class="kcol-ico"><i data-lucide="${s.icon}"></i></div>
+          <div class="kcol-title"><b>${s.label}</b><small>${items.length ? (def ? `${def} com defeito` : 'Tudo certo') : 'Vazio'}</small></div><em>${items.length}</em></div>
+        <div class="kcol-body">${items.map(d => {
+          const specs = [d.ram, d.armazenamento].filter(Boolean);
+          return `<div class="kcard${hasDefect(d) ? ' bad' : ''}" draggable="true" data-id="${d.id}">
+          <div class="kcard-top"><div class="kcard-ico"><i data-lucide="${TIPO[d.tipo].icon}"></i></div><div class="kcard-id"><b>${esc(d.patrimonio)}</b><small>${esc([d.marca, d.modelo].filter(Boolean).join(' ') || 'Modelo não informado')}</small></div><i data-lucide="grip-vertical" class="kgrip"></i></div>
+          ${specs.length ? `<div class="kcard-specs">${specs.map(x => `<span>${esc(x)}</span>`).join('')}${d.sala_id ? `<span class="kroom"><i data-lucide="door-open"></i>${esc(salaName(d.sala_id))}</span>` : ''}</div>` : ''}
+          ${hasDefect(d) ? `<div class="warn-line"><i data-lucide="wrench"></i><span>${esc(d.defeitos)}</span></div>` : ''}
+          <div class="kcard-foot">${d.utilizador ? `<div class="avatar xs">${initials(d.utilizador)}</div><span>${esc(d.utilizador)}</span>` : '<span class="muted"><i data-lucide="user-round-x"></i>Sem utilizador</span>'}</div>
+        </div>`; }).join('') || `<div class="kempty"><i data-lucide="inbox"></i><span>Solte cartões aqui</span></div>`}</div></div>`;
     }).join('');
     icons(); bindKanban();
   };

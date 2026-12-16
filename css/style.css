@@ -792,3 +792,58 @@ tbody tr:hover .cfg-chip:not(.empty) { transform: translateY(-1px); }
 .sala-row-go { width: 16px; height: 16px; color: var(--muted); }
 .sala-num small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sala-num { min-width: 0; }
+
+/* ---------- Salas: cartões com a mesma altura ---------- */
+.sala-grid { align-items: stretch; grid-auto-rows: 1fr; }
+.sala-card { display: flex; flex-direction: column; gap: 14px; height: 100%; }
+.sala-foot { margin-top: auto; }
+.sala-legend { margin-top: -6px; }
+
+/* ---------- Kanban ---------- */
+.kanban { gap: 16px; }
+.kcol { background: color-mix(in srgb, var(--kc) 5%, var(--surface-2)); border: 1px solid var(--border); border-top: 3px solid var(--kc); border-radius: 16px; }
+.kcol.over { background: color-mix(in srgb, var(--kc) 14%, var(--surface-2)); border-color: var(--kc); border-style: dashed; border-top-style: solid; }
+.kcol-head { gap: 10px; padding: 14px 14px 12px; border-bottom: 1px solid var(--border); font-weight: 400; }
+.kcol-ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--kc) 16%, transparent); color: var(--kc); flex-shrink: 0; }
+.kcol-ico svg { width: 17px; height: 17px; }
+.kcol-title { display: grid; gap: 1px; min-width: 0; }
+.kcol-title b { font-size: 14px; }
+.kcol-title small { font-size: 11.5px; color: var(--muted); }
+.kcol-head em { margin-left: auto; background: var(--kc); color: #fff; border: 0; font-weight: 700; min-width: 28px; text-align: center; padding: 3px 9px; }
+.kcol-body { padding: 12px; gap: 10px; }
+.kcard { position: relative; padding: 12px 12px 12px 14px; gap: 9px; border-radius: 12px; overflow: hidden; }
+.kcard::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--kc); opacity: .85; }
+.kcard.bad::before { background: var(--red); }
+.kcard:hover { border-color: color-mix(in srgb, var(--kc) 50%, var(--border)); box-shadow: 0 10px 24px rgba(16,24,40,.12); }
+.kcard:active { cursor: grabbing; }
+.kcard-top { gap: 10px; align-items: center; }
+.kcard-ico { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--surface-2); color: var(--muted); flex-shrink: 0; }
+.kcard-ico svg { width: 16px; height: 16px; }
+.kcard-id { display: grid; gap: 1px; min-width: 0; flex: 1; }
+.kcard-id b { font-size: 14px; }
+.kcard-id small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kgrip { width: 15px; height: 15px; color: var(--muted); opacity: 0; transition: opacity .2s; flex-shrink: 0; }
+.kcard:hover .kgrip { opacity: .7; }
+.kcard-specs { display: flex; flex-wrap: wrap; gap: 5px; }
+.kcard-specs span { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
+.kcard-specs span.kroom { color: var(--muted); }
+.kcard-specs svg { width: 11px; height: 11px; }
+.kcard .warn-line { align-items: flex-start; background: var(--red-soft); padding: 6px 8px; border-radius: 8px; }
+.kcard .warn-line svg { flex-shrink: 0; margin-top: 1px; }
+.kcard-foot { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; padding-top: 9px; border-top: 1px dashed var(--border); min-width: 0; }
+.kcard-foot > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kcard-foot .muted { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; }
+.kcard-foot .muted svg { width: 13px; height: 13px; }
+.avatar.xs { width: 22px; height: 22px; font-size: 9.5px; flex-shrink: 0; }
+.kempty { display: grid; place-items: center; gap: 6px; padding: 26px 10px; border: 1.5px dashed color-mix(in srgb, var(--kc) 35%, var(--border)); border-radius: 12px; color: var(--muted); font-size: 12.5px; }
+.kempty svg { width: 22px; height: 22px; color: var(--kc); opacity: .7; }
+.kcard { overflow: visible; min-height: max-content; }
+.kcard::before { border-radius: 12px 0 0 12px; }
+.sala-num { grid-template-columns: auto 1fr; grid-template-rows: auto auto; row-gap: 2px; }
+.sala-num svg { grid-row: auto; }
+.sala-num small { grid-column: 1 / -1; }
+.kcol-body { display: flex; flex-direction: column; }
+.kcol-body > * { flex-shrink: 0; }
+.kanban { align-items: stretch; }
+.kcol-body { flex: 1; }
+.kempty { flex: 1; align-content: center; }
