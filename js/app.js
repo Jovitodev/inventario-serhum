@@ -22,14 +22,14 @@ const FIELDS = [
   { k: 'marca', label: 'Marca', list: 'brands' },
   { k: 'modelo', label: 'Modelo', list: 'models' },
   { k: 'serial', label: 'Nº de série (S/N)' },
-  { k: 'so', label: 'Sistema operacional', list: 'sos' },
-  { k: 'utilizador', label: 'Utilizador atual', list: 'users', span: 2 },
-  { k: 'setor', label: 'Setor / Local', list: 'setores' },
+  { k: 'so', label: 'Sistema operacional', sel: true },
   { k: 'senha', label: 'Senha / PIN', secret: true },
+  { k: 'utilizador', label: 'Utilizador atual', user: true, span: 2 },
+  { k: 'sala_id', label: 'Setor / Sala', sala: true },
   // notebook
-  { k: 'ram', label: 'Memória RAM', only: 'notebook', list: 'rams' },
-  { k: 'velocidade', label: 'Velocidade RAM', only: 'notebook' },
-  { k: 'slots', label: 'Slots usados', only: 'notebook', ph: '1 de 2' },
+  { k: 'ram', label: 'Memória RAM', only: 'notebook', sel: true },
+  { k: 'velocidade', label: 'Velocidade RAM', only: 'notebook', suffix: 'MT/s' },
+  { k: 'slots', label: 'Slots usados', only: 'notebook', sel: true },
   // celular
   { k: 'imei', label: 'IMEI 1', only: 'celular' },
   { k: 'imei2', label: 'IMEI 2', only: 'celular' },
@@ -37,7 +37,7 @@ const FIELDS = [
   { k: 'operadora', label: 'Operadora', only: 'celular', list: 'operadoras' },
   { k: 'chip', label: 'ICCID do chip', only: 'celular' },
   // comum
-  { k: 'armazenamento', label: 'Armazenamento', list: 'storages' },
+  { k: 'armazenamento', label: 'Armazenamento', sel: true },
   { k: 'valor', label: 'Valor (R$)', type: 'number' },
 ];
 
@@ -51,6 +51,7 @@ const state = {
   sort: { k: 'patrimonio', dir: 1 },
   kanbanTipo: '', kanbanQ: '',
   probTab: 'defeitos',
+  posse: null, colab: { tab: 'pessoas', q: '', sel: null },
 };
 
 /* ================= Utils ================= */
@@ -283,8 +284,40 @@ const salaName = id => state.salas.find(s => s.id === id)?.nome || '';
 const sortSalas = () => state.salas.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
 const uniq = k => [...new Set(state.devices.map(d => (d[k] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
 
+/* Opções fixas do formulário */
+const OPTS = {
+  so: { notebook: ['Windows 10', 'Windows 11', 'Linux'], celular: ['Android', 'iOS'] },
+  ram: ['4GB', '6GB', '8GB', '10GB', '12GB', '16GB'],
+  slots: ['1 de 2', '2 de 2'],
+  armazenamento: { notebook: ['240GB', '500GB', '1TB'], celular: ['64GB', '128GB', '256GB', '512GB'] },
+};
+const optsFor = (k, tipo) => Array.isArray(OPTS[k]) ? OPTS[k] : (OPTS[k]?.[tipo] || []);
+// Converte valores antigos da planilha (ex.: "W11 Home", "8 GB") para a opção padrão
+function mapOpt(k, v) {
+  if (v == null || v === '') return '';
+  const s = String(v).toUpperCase().replace(/\s+/g, '');
+  if (k === 'so') {
+    if (/^W(IN(DOWS)?)?11/.test(s)) return 'Windows 11';
+    if (/^W(IN(DOWS)?)?10/.test(s)) return 'Windows 10';
+    if (/LINUX|UBUNTU/.test(s)) return 'Linux';
+    if (/ANDROID/.test(s)) return 'Android';
+    if (/^IOS/.test(s)) return 'iOS';
+  }
+  if (k === 'ram' || k === 'armazenamento') { const m = s.match(/^(\d+)(GB|TB)$/); if (m) return m[1] + m[2]; }
+  if (k === 'slots') { const m = s.match(/^(\d)DE(\d)$/); if (m) return `${m[1]} de ${m[2]}`; }
+  return String(v).trim();
+}
+// Nomes de colaboradores: utilizadores atuais + quem já apareceu no histórico de posse
+function colabNames() {
+  const m = new Map();
+  const add = n => { n = String(n || '').trim(); if (n && !m.has(norm(n))) m.set(norm(n), n); };
+  state.devices.forEach(d => add(d.utilizador));
+  (state.posse || []).forEach(h => { const c = h.alteracoes?.utilizador; if (c) { add(c.de); add(c.para); } });
+  return [...m.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+
 /* ================= Router ================= */
-const routes = { dashboard: renderDashboard, dispositivos: renderDevices, kanban: renderKanban, salas: renderSalas, ar: renderAr, problemas: renderProblems, historico: renderHistory, admins: renderAdmins };
+const routes = { dashboard: renderDashboard, dispositivos: renderDevices, kanban: renderKanban, salas: renderSalas, colaboradores: renderColaboradores, ar: renderAr, problemas: renderProblems, historico: renderHistory, admins: renderAdmins };
 function route() {
   if (!booted) return;
   const r = (location.hash.replace('#/', '') || 'dashboard').split('?')[0];
@@ -509,7 +542,7 @@ async function showDevice(id) {
       ${hasDefect(d) ? `<div class="alert red"><i data-lucide="wrench"></i><div><b>Defeito registrado</b><br>${esc(d.defeitos)}</div></div>` : ''}
       ${iss.length ? `<div class="alert amber"><i data-lucide="file-warning"></i><div><b>Verifique os dados</b><ul>${iss.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div></div>` : ''}
       ${!hasDefect(d) && !iss.length ? `<div class="alert" style="background:var(--green-soft);color:var(--green)"><i data-lucide="shield-check"></i><b>Tudo certo com este dispositivo</b></div>` : ''}
-      <div class="drawer-section"><h4>Responsável</h4><div class="kv">${kv('Utilizador', esc(d.utilizador))}${kv('Setor / Local', esc(d.setor))}${kv('Sala', esc(salaName(d.sala_id)))}${kv('Líder da sala', esc(state.salas.find(s => s.id === d.sala_id)?.lider))}</div></div>
+      <div class="drawer-section"><h4>Responsável <button class="link-btn" data-posse><i data-lucide="route"></i> Histórico de posse</button></h4><div class="kv">${kv('Utilizador', esc(d.utilizador))}${kv('Setor / Sala', esc(salaName(d.sala_id) || d.setor))}${kv('Líder da sala', esc(state.salas.find(s => s.id === d.sala_id)?.lider))}</div></div>
       <div class="drawer-section"><h4>Identificação</h4><div class="kv">${kv('Nº de série', esc(d.serial))}${kv('Sistema', esc(d.so))}${kv('Senha / PIN', d.senha ? secretHTML(d.senha) : '')}${kv('Valor', money(d.valor))}</div></div>
       ${d.tipo === 'notebook'
         ? `<div class="drawer-section"><h4>Hardware</h4><div class="kv">${kv('Memória RAM', esc(d.ram))}${kv('Velocidade', esc(d.velocidade))}${kv('Slots usados', esc(d.slots))}${kv('Armazenamento', esc(d.armazenamento))}</div></div>`
@@ -523,6 +556,7 @@ async function showDevice(id) {
   bindSecrets(dr);
   $('[data-edit]', dr).onclick = () => { closeDrawer(); setTimeout(() => editDevice(id), 200); };
   $('[data-del]', dr).onclick = () => deleteDevice(id);
+  $('[data-posse]', dr).onclick = () => { closeDrawer(); Object.assign(state.colab, { tab: 'dispositivos', sel: id }); go('colaboradores'); };
   const h = await loadHistory(id);
   const tl = $('#devTl'); if (tl) { tl.innerHTML = h.length ? h.map(timelineItem).join('') : '<span class="muted">Sem alterações registradas ainda.</span>'; icons(); }
 }
@@ -536,10 +570,19 @@ function nextPatrimonio(tipo) {
 function deviceForm(d = null) {
   const isNew = !d;
   d = d || { tipo: 'notebook', status: 'disponivel', patrimonio: nextPatrimonio('notebook') };
-  const lists = { brands: uniq('marca').concat(KNOWN_BRANDS), models: uniq('modelo'), sos: uniq('so').concat(['W11 Pro', 'Android', 'iOS']), users: uniq('utilizador'), setores: uniq('setor'), rams: uniq('ram'), storages: uniq('armazenamento'), operadoras: ['Vivo', 'Claro', 'TIM', 'Oi', ...uniq('operadora')] };
+  const lists = { brands: uniq('marca').concat(KNOWN_BRANDS), models: uniq('modelo'), operadoras: ['Vivo', 'Claro', 'TIM', 'Oi', ...uniq('operadora')] };
   const dl = Object.entries(lists).map(([k, arr]) => `<datalist id="dl-${k}">${[...new Set(arr)].map(x => `<option value="${esc(x)}">`).join('')}</datalist>`).join('');
+  // Setor/Sala: usa o vínculo atual ou tenta casar o texto antigo de "setor" com uma sala cadastrada
+  const salaSel = d.sala_id || state.salas.find(s => d.setor && norm(s.nome) === norm(d.setor))?.id || '';
+  const people = colabNames();
+  const userKnown = !d.utilizador || people.some(p => norm(p) === norm(d.utilizador));
   const fieldHTML = f => `<label class="field ${f.span === 2 ? 'span-2' : ''}" data-only="${f.only || ''}"><span>${f.label}${f.req ? ' <b>*</b>' : ''}</span>
     ${f.secret ? `<div class="input-icon"><i data-lucide="key-round"></i><input class="input" type="password" name="${f.k}" value="${esc(d[f.k])}" autocomplete="off"><button type="button" class="eye" data-eye2><i data-lucide="eye"></i></button></div>`
+      : f.sel ? `<select class="input" name="${f.k}" data-sel="${f.k}" data-cur="${esc(mapOpt(f.k, d[f.k]))}"></select>`
+      : f.sala ? `<select class="input" name="sala_id"><option value="">— Sem setor / sala —</option>${state.salas.map(s => `<option value="${s.id}" ${salaSel === s.id ? 'selected' : ''}>${esc(s.nome)}${s.lider ? ' · ' + esc(s.lider) : ''}</option>`).join('')}</select>`
+      : f.user ? `<div class="user-pick"><select class="input" name="utilizador"><option value="">— Ninguém (sem utilizador) —</option>${people.map(p => `<option ${d.utilizador && norm(p) === norm(d.utilizador) ? 'selected' : ''}>${esc(p)}</option>`).join('')}${userKnown ? '' : `<option selected>${esc(d.utilizador)}</option>`}<option value="__novo">+ Novo colaborador…</option></select>
+          <input class="input hidden" name="utilizador_novo" placeholder="Nome completo do colaborador" autocomplete="off"></div>`
+      : f.suffix ? `<div class="input-suffix"><input class="input" type="number" min="0" step="1" name="${f.k}" value="${esc(String(d[f.k] || '').replace(/\D/g, ''))}" placeholder="Ex.: 3200"><span>${f.suffix}</span></div>`
       : `<input class="input" name="${f.k}" ${f.type ? `type="${f.type}" step="0.01" min="0"` : ''} ${f.list ? `list="dl-${f.list}"` : ''} ${f.req ? 'required' : ''} placeholder="${esc(f.ph || '')}" value="${esc(d[f.k])}" autocomplete="off">`}</label>`;
   const m = openModal(`
     <div class="modal-head"><div class="kpi-icon c-primary"><i data-lucide="${isNew ? 'plus' : 'pencil'}"></i></div><div><h2>${isNew ? 'Novo dispositivo' : 'Editar ' + esc(d.patrimonio)}</h2><p>${isNew ? 'Cadastre um notebook ou celular' : 'Altere as informações e salve'}</p></div><button class="icon-btn" data-close><i data-lucide="x"></i></button></div>
@@ -553,8 +596,6 @@ function deviceForm(d = null) {
         <div class="status-pick">${Object.entries(STATUS).map(([k, s]) => `<label style="color:${s.hex}"><input type="radio" name="status" value="${k}" ${d.status === k ? 'checked' : ''}><i style="background:${s.hex}"></i><span style="color:var(--text)">${s.label}</span></label>`).join('')}</div>
         <div class="form-section">Dados do dispositivo</div>
         ${FIELDS.map(fieldHTML).join('')}
-        <div class="form-section">Localização</div>
-        <label class="field span-3"><span>Sala</span><select class="input" name="sala_id"><option value="">— Sem sala —</option>${state.salas.map(s => `<option value="${s.id}" ${d.sala_id === s.id ? 'selected' : ''}>${esc(s.nome)}${s.lider ? ' · ' + esc(s.lider) : ''}</option>`).join('')}</select></label>
         <div class="form-section">Condição</div>
         <label class="field span-3"><span>Defeitos / pendências <small class="muted">(deixe vazio se estiver tudo OK)</small></span><input class="input" name="defeitos" value="${esc(d.defeitos)}" placeholder="Ex.: SEM CARREGADOR, DEFEITO NA TELA…"></label>
         <label class="field span-3"><span>Observações</span><textarea class="input" name="observacoes">${esc(d.observacoes)}</textarea></label>
@@ -566,7 +607,16 @@ function deviceForm(d = null) {
     const t = form.tipo.value;
     $$('[data-only]', form).forEach(el => el.classList.toggle('hidden', !!el.dataset.only && el.dataset.only !== t));
     if (isNew) { const p = form.patrimonio; if (!p.dataset.touched) p.value = nextPatrimonio(t); }
+    // Listas de opções que dependem do tipo (SO e armazenamento mudam entre notebook e celular)
+    $$('[data-sel]', form).forEach(sel => {
+      const k = sel.dataset.sel, cur = sel.value || sel.dataset.cur || '';
+      const list = optsFor(k, t);
+      const extra = cur && !list.includes(cur) ? [cur] : [];
+      sel.innerHTML = `<option value="">— Selecione —</option>${[...list, ...extra].map(o => `<option ${o === cur ? 'selected' : ''}>${esc(o)}</option>`).join('')}`;
+    });
   };
+  const userSel = form.utilizador, userNew = form.utilizador_novo;
+  userSel.onchange = () => { const n = userSel.value === '__novo'; userNew.classList.toggle('hidden', !n); if (n) userNew.focus(); };
   form.patrimonio.oninput = () => form.patrimonio.dataset.touched = 1;
   $$('[name=tipo]', form).forEach(r => r.onchange = applyTipo); applyTipo();
   $$('[data-eye2]', form).forEach(b => b.onclick = () => { const i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; });
@@ -576,6 +626,13 @@ function deviceForm(d = null) {
     const tipo = fd.get('tipo');
     for (const [k, val] of fd.entries()) row[k] = String(val).trim() || null;
     FIELDS.filter(f => f.only && f.only !== tipo).forEach(f => row[f.k] = null);
+    if (row.utilizador === '__novo') {
+      row.utilizador = row.utilizador_novo;
+      if (!row.utilizador) { userNew.closest('.field').classList.add('invalid'); return toast('warn', 'Informe o nome do novo colaborador'); }
+    }
+    delete row.utilizador_novo;
+    if (row.velocidade) row.velocidade = row.velocidade.replace(/\D/g, '') + 'MT/s';
+    row.setor = row.sala_id ? salaName(row.sala_id) : null;
     row.valor = row.valor ? Number(String(row.valor).replace(',', '.')) : null;
     if (row.marca) row.marca = row.marca.toUpperCase();
     if (!row.patrimonio) { form.patrimonio.closest('.field').classList.add('invalid'); return toast('warn', 'Informe o patrimônio'); }
@@ -1125,8 +1182,140 @@ function renderProblems(v) {
   });
 }
 
+/* ================= Colaboradores (histórico de posse) ================= */
+async function loadPosse() {
+  const { data, error } = await sb.from('inv_history').select('device_id,patrimonio,acao,alteracoes,autor,created_at')
+    .in('acao', ['criado', 'editado', 'excluido']).order('created_at', { ascending: true }).limit(10000);
+  if (error) { toast('error', 'Erro ao carregar o histórico', error.message); return state.posse || []; }
+  return state.posse = data || [];
+}
+// Monta, para cada dispositivo, os períodos com cada responsável (pessoa ou sala)
+function buildPosse() {
+  const arIds = new Set(state.ars.map(a => a.id));
+  const byDev = new Map();
+  for (const h of state.posse || []) {
+    if (!h.device_id || arIds.has(h.device_id) || /^AC\s*\d/i.test(h.patrimonio || '')) continue;
+    let e = byDev.get(h.device_id);
+    if (!e) byDev.set(h.device_id, e = { id: h.device_id, patrimonio: h.patrimonio, rows: [] });
+    if (h.patrimonio) e.patrimonio = h.patrimonio;
+    e.rows.push(h);
+  }
+  for (const d of state.devices) if (!byDev.has(d.id)) byDev.set(d.id, { id: d.id, patrimonio: d.patrimonio, rows: [] });
+  const out = [];
+  for (const e of byDev.values()) {
+    const d = state.devices.find(x => x.id === e.id);
+    const del = e.rows.find(h => h.acao === 'excluido');
+    if (!d && !del) continue;
+    const created = e.rows.find(h => h.acao === 'criado');
+    const changes = e.rows.filter(h => h.acao === 'editado' && h.alteracoes && ('utilizador' in h.alteracoes || 'sala_id' in h.alteracoes));
+    // Estado final e, voltando no tempo, o estado antes de cada mudança
+    let st = d ? { user: d.utilizador || null, sala: d.sala_id || null } : { user: del.alteracoes?.utilizador || null, sala: del.alteracoes?.sala_id || null };
+    const states = [st];
+    for (let i = changes.length - 1; i >= 0; i--) {
+      const a = changes[i].alteracoes; st = { ...st };
+      if ('utilizador' in a) st.user = a.utilizador.de || null;
+      if ('sala_id' in a) st.sala = a.sala_id.de || null;
+      states.unshift(st);
+    }
+    const segs = states.map((s, i) => ({
+      ...s, start: i === 0 ? (created?.created_at || null) : changes[i - 1].created_at,
+      por: i === 0 ? created?.autor : changes[i - 1].autor,
+      end: i < changes.length ? changes[i].created_at : (del?.created_at || null),
+    }));
+    segs.forEach((s, i) => { s.prev = segs[i - 1] || null; s.next = segs[i + 1] || null; });
+    out.push({ id: e.id, patrimonio: d?.patrimonio || e.patrimonio, device: d, deleted: !d, segs });
+  }
+  return out.sort((a, b) => patNum(a.patrimonio) - patNum(b.patrimonio) || String(a.patrimonio).localeCompare(b.patrimonio));
+}
+const holderLabel = s => s ? (s.user || (s.sala ? (salaName(s.sala) || 'Sala removida') : 'Sem responsável')) : '';
+const holderIcon = s => s.user ? 'user-round' : s.sala ? 'door-open' : 'package-open';
+const dOnly = t => t ? new Date(t).toLocaleDateString('pt-BR') : '';
+function periodText(s) {
+  const ini = s.start ? dOnly(s.start) : 'antes do registro';
+  return s.end ? `${ini} → ${dOnly(s.end)}` : `desde ${ini}`;
+}
+async function renderColaboradores(v) {
+  if (!state.posse) v.innerHTML = `<div class="page-head"><div><h1>Colaboradores</h1><p>Quem está com cada dispositivo e por onde ele já passou</p></div></div>
+    <div class="card card-pad">${'<div class="skel" style="height:48px;margin-bottom:10px"></div>'.repeat(5)}</div>`;
+  else drawColab(v);
+  await loadPosse();
+  if (location.hash.startsWith('#/colaboradores')) drawColab(v);
+}
+function drawColab(v) {
+  const C = state.colab;
+  const tls = buildPosse();
+  // Pessoas: junta todos os períodos com utilizador
+  const people = new Map();
+  for (const t of tls) for (const s of t.segs) if (s.user) {
+    const k = norm(s.user.trim());
+    let p = people.get(k); if (!p) people.set(k, p = { key: k, nome: s.user.trim(), atual: [], antes: [], _last: null });
+    const last = p._last;
+    if (last && last.t === t && last.s.next === s) {
+      const m = { ...last.s, end: s.end, next: s.next };
+      (last.s.end ? p.antes : p.atual).splice((last.s.end ? p.antes : p.atual).indexOf(last), 1);
+      p._last = { t, s: m }; (m.end ? p.antes : p.atual).push(p._last);
+    } else { p._last = { t, s }; (s.end ? p.antes : p.atual).push(p._last); }
+  }
+  const P = [...people.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  const q = norm(C.q);
+  const tab = C.tab;
+  const listP = P.filter(p => !q || norm(p.nome + ' ' + [...p.atual, ...p.antes].map(x => x.t.patrimonio).join(' ')).includes(q));
+  const listD = tls.filter(t => !q || norm([t.patrimonio, t.device?.marca, t.device?.modelo, ...t.segs.map(holderLabel)].join(' ')).includes(q));
+  if (tab === 'pessoas' && !people.has(C.sel)) C.sel = listP[0]?.key || null;
+  if (tab === 'dispositivos' && !tls.some(t => t.id === C.sel)) C.sel = listD[0]?.id || null;
+  const firstLog = (state.posse || [])[0]?.created_at;
+  const moves = tls.reduce((n, t) => n + t.segs.length - 1, 0);
+
+  const personItem = p => `<button class="colab-item ${C.sel === p.key ? 'active' : ''}" data-p="${esc(p.key)}"><div class="avatar">${initials(p.nome)}</div><div><b>${esc(p.nome)}</b><small>${p.atual.length ? p.atual.map(x => esc(x.t.patrimonio)).join(', ') : '<span class="muted">Sem dispositivo agora</span>'}</small></div>${p.antes.length ? `<em title="Dispositivos que já passaram por esta pessoa">${p.antes.length}</em>` : ''}</button>`;
+  const devItem = t => { const cur = t.segs[t.segs.length - 1]; return `<button class="colab-item ${C.sel === t.id ? 'active' : ''}" data-d="${t.id}"><div class="kpi-icon ${t.deleted ? 'c-gray' : 'c-blue'}"><i data-lucide="${TIPO[t.device?.tipo || 'notebook'].icon}"></i></div><div><b>${esc(t.patrimonio)}${t.deleted ? ' <span class="tag c-gray">excluído</span>' : ''}</b><small>${t.deleted ? '—' : esc(holderLabel(cur))}</small></div>${t.segs.length > 1 ? `<em title="Mudanças de responsável">${t.segs.length - 1}</em>` : ''}</button>`; };
+
+  let detail = '';
+  if (tab === 'pessoas' && C.sel) {
+    const p = people.get(C.sel);
+    const all = [...p.atual, ...p.antes].sort((a, b) => new Date(b.s.start || 0) - new Date(a.s.start || 0));
+    detail = `<div class="colab-head"><div class="avatar lg">${initials(p.nome)}</div><div><h2>${esc(p.nome)}</h2><p>${p.atual.length} dispositivo(s) agora · ${p.antes.length} anterior(es)</p></div></div>
+      <div class="timeline">${all.map(({ t, s }, i) => `<div class="tl-item" style="animation-delay:${i * 40}ms"><div class="kpi-icon ${s.end ? 'c-gray' : 'c-green'}"><i data-lucide="${TIPO[t.device?.tipo || 'notebook'].icon}"></i></div><div class="tl-body">
+        <b class="dev-link" data-dev="${t.deleted ? '' : t.id}">${esc(t.patrimonio)}</b> ${t.device ? `<span class="muted">${esc(t.device.marca || '')} ${esc(t.device.modelo || '')}</span>` : ''} <span class="tag c-${s.end ? 'gray' : 'green'}">${s.end ? 'Anterior' : 'Com ele(a) agora'}</span>
+        <small>${periodText(s)}</small>
+        <div class="posse-flow">${s.prev ? `<span><i data-lucide="${holderIcon(s.prev)}"></i>Veio de: <b>${esc(holderLabel(s.prev))}</b></span>` : ''}${s.next ? `<span><i data-lucide="${holderIcon(s.next)}"></i>Foi para: <b>${esc(holderLabel(s.next))}</b></span>` : ''}${s.sala ? `<span><i data-lucide="door-open"></i>${esc(salaName(s.sala))}</span>` : ''}</div>
+      </div></div>`).join('')}</div>`;
+  } else if (tab === 'dispositivos' && C.sel) {
+    const t = tls.find(x => x.id === C.sel);
+    const segs = [...t.segs].reverse();
+    detail = `<div class="colab-head"><div class="kpi-icon c-blue lg"><i data-lucide="${TIPO[t.device?.tipo || 'notebook'].icon}"></i></div><div><h2>${esc(t.patrimonio)}</h2><p>${t.device ? `${esc(t.device.marca || '')} ${esc(t.device.modelo || '')} · ${STATUS[t.device.status].label}` : 'Dispositivo excluído'}</p></div>${t.device ? `<button class="btn ghost sm" data-dev="${t.id}"><i data-lucide="eye"></i> Ver detalhes</button>` : ''}</div>
+      <div class="posse-chain">${segs.map((s, i) => `<div class="posse-step ${i === 0 && !t.deleted ? 'now' : ''}" style="animation-delay:${i * 50}ms">
+        <div class="kpi-icon ${s.user ? 'c-primary' : s.sala ? 'c-amber' : 'c-gray'}"><i data-lucide="${holderIcon(s)}"></i></div>
+        <div><b>${esc(holderLabel(s))}</b>${i === 0 && !t.deleted ? ' <span class="tag c-green">Atual</span>' : ''}<small>${periodText(s)}${s.user && s.sala ? ' · ' + esc(salaName(s.sala)) : ''}</small>${s.por && s.start ? `<small class="muted">Alterado por ${esc(s.por.split('@')[0])}</small>` : ''}</div>
+      </div>`).join('')}</div>
+      ${t.segs.length === 1 ? '<p class="muted" style="margin-top:10px">Ainda não houve troca de responsável registrada para este dispositivo.</p>' : ''}`;
+  }
+
+  v.innerHTML = `<div class="page-head"><div><h1>Colaboradores</h1><p>Quem está com cada dispositivo e por onde ele já passou</p></div></div>
+    <div class="kpis">
+      <div class="card kpi"><div class="kpi-icon c-primary"><i data-lucide="users"></i></div><div><b>${P.length}</b><span>Colaboradores</span></div></div>
+      <div class="card kpi"><div class="kpi-icon c-green"><i data-lucide="laptop"></i></div><div><b>${P.filter(p => p.atual.length).length}</b><span>Com dispositivo agora</span></div></div>
+      <div class="card kpi"><div class="kpi-icon c-amber"><i data-lucide="repeat"></i></div><div><b>${moves}</b><span>Trocas registradas</span></div></div>
+    </div>
+    <div class="alert info"><i data-lucide="info"></i><div>As trocas de utilizador e de setor/sala ficam registradas automaticamente${firstLog ? ` desde <b>${dOnly(firstLog)}</b>` : ''}. O que aconteceu antes disso não aparece aqui.</div></div>
+    <div class="tabs"><button data-ctab="pessoas" class="${tab === 'pessoas' ? 'active' : ''}"><i data-lucide="users"></i> Por colaborador <em>${P.length}</em></button><button data-ctab="dispositivos" class="${tab === 'dispositivos' ? 'active' : ''}"><i data-lucide="laptop"></i> Por dispositivo <em>${tls.length}</em></button></div>
+    <div class="colab-layout">
+      <div class="card colab-list">
+        <div class="search-local"><i data-lucide="search"></i><input class="input" id="cq" placeholder="${tab === 'pessoas' ? 'Buscar colaborador ou NBK…' : 'Buscar NBK, modelo ou pessoa…'}" value="${esc(C.q)}"></div>
+        <div class="colab-items">${(tab === 'pessoas' ? listP.map(personItem) : listD.map(devItem)).join('') || '<p class="muted" style="padding:14px">Nada encontrado.</p>'}</div>
+      </div>
+      <div class="card card-pad colab-detail">${detail || `<div class="empty"><div class="kpi-icon c-gray"><i data-lucide="users"></i></div><b>Nenhum colaborador ainda</b><span>Cadastre o utilizador nos dispositivos para começar.</span></div>`}</div>
+    </div>`;
+  $$('[data-ctab]', v).forEach(b => b.onclick = () => { C.tab = b.dataset.ctab; C.sel = null; C.q = ''; drawColab(v); });
+  $$('[data-p]', v).forEach(b => b.onclick = () => { C.sel = b.dataset.p; drawColab(v); });
+  $$('[data-d]', v).forEach(b => b.onclick = () => { C.sel = b.dataset.d; drawColab(v); });
+  $$('.colab-detail [data-dev]', v).forEach(b => b.dataset.dev && (b.onclick = () => showDevice(b.dataset.dev)));
+  const cq = $('#cq', v);
+  cq.oninput = () => { C.q = cq.value; clearTimeout(cq._t); cq._t = setTimeout(() => { drawColab(v); const n = $('#cq'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 200); };
+  icons();
+}
+
 /* ================= Histórico ================= */
-const FIELD_LABEL = Object.fromEntries([...FIELDS.map(f => [f.k, f.label]), ['status', 'Status'], ['tipo', 'Tipo'], ['defeitos', 'Defeitos'], ['observacoes', 'Observações'], ['sala_id', 'Sala'], ['btu', 'BTU'], ['codigo', 'Código'], ['ultima_manutencao', 'Última manutenção'], ['periodicidade_meses', 'Periodicidade (meses)']]);
+const FIELD_LABEL = Object.fromEntries([...FIELDS.map(f => [f.k, f.label]), ['status', 'Status'], ['tipo', 'Tipo'], ['defeitos', 'Defeitos'], ['observacoes', 'Observações'], ['sala_id', 'Setor / Sala'], ['setor', 'Setor'], ['btu', 'BTU'], ['codigo', 'Código'], ['ultima_manutencao', 'Última manutenção'], ['periodicidade_meses', 'Periodicidade (meses)']]);
 function arProblemsHTML(list) {
   if (!list.length) return `<div class="card empty"><div class="kpi-icon c-green"><i data-lucide="party-popper"></i></div><b>Todos os ar-condicionados em dia!</b></div>`;
   return `<div class="prob-list">${list.map((a, i) => { const d = arDue(a); return `<div class="card prob ${d.state === 'vencida' || a.status === 'defeito' ? '' : 'inc'}" data-arp="${a.id}" style="animation-delay:${Math.min(i, 20) * 30}ms"><div class="kpi-icon c-blue"><i data-lucide="air-vent"></i></div><div class="prob-main"><b>${esc(a.codigo)} · ${esc(salaName(a.sala_id) || 'Sem sala')}</b> <span class="badge c-${AR_STATUS[a.status].color}">${AR_STATUS[a.status].label}</span><p>${fmtBtu(a.btu)} · ${esc(a.marca || '')} · ${dueText(d)}</p><div class="prob-issues">${arIssues(a).filter(x => x !== 'Sem sala').map(x => `<span class="tag c-${/vencida|defeito/i.test(x) ? 'red' : 'amber'}">${esc(x)}</span>`).join('')}</div></div><div class="row-actions" style="opacity:1"><button class="btn ghost sm" data-manut><i data-lucide="wrench"></i> Registrar manutenção</button></div></div>`; }).join('')}</div>`;
