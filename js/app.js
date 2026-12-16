@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=15';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=16';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -483,7 +483,7 @@ function tableHTML(list) {
       <td><b>${esc(d.marca || '—')}</b><div class="cell-sub">${esc(d.modelo || '')}</div></td>
       <td class="wrap">${d.utilizador ? esc(d.utilizador) : `<span class="muted">${esc(d.setor || '—')}</span>`}${d.sala_id ? `<div class="cell-sub"><i data-lucide="door-open" style="width:12px;height:12px;vertical-align:-2px"></i> ${esc(salaName(d.sala_id))}</div>` : ''}</td>
       <td>${statusBadge(d.status)}</td>
-      <td class="wrap">${d.tipo === 'celular' ? `${esc(d.armazenamento || '—')}<div class="cell-sub">${esc(d.operadora || '')} ${esc(d.linha || '')}</div>` : `${esc(d.ram || '—')} · ${esc(d.armazenamento || '—')}<div class="cell-sub">${esc(d.velocidade || '')} ${d.slots ? '· ' + esc(d.slots) : ''}</div>`}</td>
+      <td class="cfg-cell">${cfgCell(d)}</td>
       <td>${secretHTML(d.senha)}</td>
       <td>${hasDefect(d) ? `<span class="badge c-red plain" title="${esc(d.defeitos)}"><i data-lucide="wrench"></i>${esc(d.defeitos.length > 16 ? d.defeitos.slice(0, 16) + '…' : d.defeitos)}</span>` : iss.length ? `<span class="badge c-amber plain" title="${esc(iss.join('\n'))}"><i data-lucide="file-warning"></i>${iss.length} aviso(s)</span>` : `<span class="badge c-green plain"><i data-lucide="check"></i>OK</span>`}</td>
       <td><div class="row-actions"><button class="icon-btn" data-edit title="Editar"><i data-lucide="pencil"></i></button><button class="icon-btn danger" data-del title="Excluir"><i data-lucide="trash-2"></i></button></div></td>
@@ -561,6 +561,27 @@ async function showDevice(id) {
   const tl = $('#devTl'); if (tl) { tl.innerHTML = h.length ? h.map(timelineItem).join('') : '<span class="muted">Sem alterações registradas ainda.</span>'; icons(); }
 }
 
+
+/* Coluna "Config.": etiquetas de RAM e armazenamento, velocidade e slots em barrinhas */
+function cfgCell(d) {
+  const chip = (icon, val, cls, title) => val
+    ? `<span class="cfg-chip ${cls}" title="${title}"><i data-lucide="${icon}"></i>${esc(val)}</span>`
+    : `<span class="cfg-chip empty" title="${title} não informado"><i data-lucide="${icon}"></i>—</span>`;
+  if (d.tipo === 'celular') {
+    const line = [d.operadora, d.linha].filter(Boolean).map(esc).join(' · ');
+    return `<div class="cfg">${chip('hard-drive', d.armazenamento, 'disk', 'Armazenamento')}</div>${line ? `<div class="cfg-meta"><i data-lucide="phone"></i>${line}</div>` : ''}`;
+  }
+  const noRam = d.ram && /sem/i.test(d.ram);
+  const ram = noRam ? `<span class="cfg-chip bad" title="Memória RAM"><i data-lucide="memory-stick"></i>Sem RAM</span>` : chip('memory-stick', d.ram, 'ram', 'Memória RAM');
+  const m = String(d.slots || '').match(/(\d+)\s*de\s*(\d+)/i);
+  let slots = '';
+  if (m) {
+    const used = +m[1], total = +m[2], over = used > total;
+    slots = `<span class="cfg-slots${over ? ' over' : ''}" title="Slots de memória: ${used} de ${total} em uso${over ? ' (valor inconsistente)' : ''}">${Array.from({ length: Math.max(total, used) }, (_, i) => `<b class="${i < used ? 'on' : ''}"></b>`).join('')}<em>${used}/${total}</em></span>`;
+  }
+  const speed = d.velocidade ? `<span title="Velocidade da memória"><i data-lucide="zap"></i>${esc(d.velocidade.replace(/\s*MT\/s/i, ''))}<small>MT/s</small></span>` : '';
+  return `<div class="cfg">${ram}${chip('hard-drive', d.armazenamento, 'disk', 'Armazenamento')}</div>${speed || slots ? `<div class="cfg-meta">${speed}${slots}</div>` : ''}`;
+}
 /* ================= Form ================= */
 function nextPatrimonio(tipo) {
   const p = TIPO[tipo].prefix;

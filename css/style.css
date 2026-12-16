@@ -695,3 +695,25 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   * { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
   .sidebar { scrollbar-color: rgba(255,255,255,.14) transparent; }
 }
+
+/* ---------- Coluna Config. ---------- */
+td.cfg-cell { white-space: normal; min-width: 150px; }
+.cfg { display: flex; flex-wrap: wrap; gap: 5px; }
+.cfg-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 7px; border-radius: 8px; font-size: 12.5px; font-weight: 700; line-height: 1.4; border: 1px solid transparent; white-space: nowrap; transition: transform .2s var(--ease); }
+.cfg-chip svg { width: 13px; height: 13px; flex-shrink: 0; }
+.cfg-chip.ram { background: color-mix(in srgb, #8b5cf6 13%, transparent); color: #7c4ddb; border-color: color-mix(in srgb, #8b5cf6 22%, transparent); }
+.cfg-chip.disk { background: color-mix(in srgb, #3b82f6 12%, transparent); color: #2f6fd6; border-color: color-mix(in srgb, #3b82f6 22%, transparent); }
+[data-theme="dark"] .cfg-chip.ram { color: #b9a0ff; }
+[data-theme="dark"] .cfg-chip.disk { color: #8db8ff; }
+.cfg-chip.bad { background: var(--red-soft); color: var(--red); border-color: color-mix(in srgb, var(--red) 25%, transparent); }
+.cfg-chip.empty { background: transparent; color: var(--muted); border: 1px dashed var(--border); font-weight: 600; }
+tbody tr:hover .cfg-chip:not(.empty) { transform: translateY(-1px); }
+.cfg-meta { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.cfg-meta > span { display: inline-flex; align-items: center; gap: 4px; }
+.cfg-meta svg { width: 12px; height: 12px; color: #f2a516; }
+.cfg-meta small { font-size: 10px; font-weight: 600; opacity: .8; margin-left: 1px; }
+.cfg-slots { display: inline-flex; align-items: center; gap: 3px; }
+.cfg-slots b { width: 9px; height: 12px; border-radius: 3px; border: 1.5px solid color-mix(in srgb, var(--muted) 60%, transparent); background: transparent; }
+.cfg-slots b.on { background: var(--green); border-color: var(--green); }
+.cfg-slots.over b.on { background: var(--amber); border-color: var(--amber); }
+.cfg-slots em { font-style: normal; margin-left: 3px; }
