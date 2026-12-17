@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=25';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=26';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -1967,3 +1967,28 @@ const enhanceAll = root => {
 };
 new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(enhanceAll))).observe(document.body, { childList: true, subtree: true });
 enhanceAll(document.body);
+
+/* ================= Aplicativo (PWA) ================= */
+(() => {
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('./sw.js').catch(() => {});
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const btn = $('#installBtn');
+  let deferred = null;
+  if (standalone) { document.documentElement.classList.add('is-app'); return; }
+  if (ios) btn.classList.remove('hidden');
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; btn.classList.remove('hidden'); });
+  addEventListener('appinstalled', () => { btn.classList.add('hidden'); deferred = null; toast('success', 'Aplicativo instalado!', 'Abra o Inventário pelo ícone na área de trabalho ou na tela inicial.'); });
+  btn.onclick = async () => {
+    if (deferred) { deferred.prompt(); const { outcome } = await deferred.userChoice; if (outcome === 'accepted') btn.classList.add('hidden'); deferred = null; return; }
+    openModal(`<div class="modal-head"><div class="kpi-icon c-primary"><i data-lucide="smartphone"></i></div><div><h2>Instalar o aplicativo</h2><p>Tenha o Inventário na tela inicial</p></div><button class="icon-btn" data-close><i data-lucide="x"></i></button></div>
+      <div class="modal-body install-steps">
+        ${ios ? `<div><b>1</b><span>Toque no botão <b>Compartilhar</b> <i data-lucide="share"></i> do Safari, na barra de baixo.</span></div>
+        <div><b>2</b><span>Role a lista e toque em <b>Adicionar à Tela de Início</b> <i data-lucide="square-plus"></i>.</span></div>
+        <div><b>3</b><span>Toque em <b>Adicionar</b>. O ícone do Inventário aparece na tela inicial.</span></div>`
+        : `<div><b>1</b><span>No Chrome ou Edge, clique no ícone de instalar <i data-lucide="monitor-down"></i> na barra de endereço, ou abra o menu <b>⋮</b>.</span></div>
+        <div><b>2</b><span>Escolha <b>Instalar Inventário</b> (no Edge: <b>Aplicativos → Instalar este site como um aplicativo</b>).</span></div>
+        <div><b>3</b><span>O Inventário abre em janela própria e ganha atalho na área de trabalho e no menu Iniciar.</span></div>`}
+      </div>`, 'sm');
+  };
+})();

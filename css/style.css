@@ -1130,3 +1130,15 @@ tbody tr:hover .cfg-chip:not(.empty) { transform: translateY(-1px); }
 .invite-code .icon-btn { width: 32px; height: 32px; }
 .invite-code.ok { background: var(--green-soft); border-style: solid; border-color: transparent; color: var(--green); font-size: 12.5px; font-weight: 600; }
 .invite-code.ok svg { width: 16px; height: 16px; }
+/* ---------- Aplicativo (PWA) ---------- */
+.install-btn { color: #fff !important; background: linear-gradient(135deg, var(--primary), var(--primary-2)) !important; animation: pulse-install 2.4s ease-in-out infinite; }
+@keyframes pulse-install { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 25%, transparent); } }
+.install-steps { display: grid; gap: 12px; }
+.install-steps > div { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); font-size: 13.5px; line-height: 1.5; }
+.install-steps > div > b { flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 13px; background: linear-gradient(135deg, var(--primary), var(--primary-2)); }
+.install-steps svg { width: 15px; height: 15px; vertical-align: -3px; color: var(--primary); }
+/* Quando aberto como aplicativo: respeita o entalhe e a barra do celular */
+.is-app body { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+.is-app .menu-fab { top: calc(14px + env(safe-area-inset-top)); }
+.is-app .sidebar { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+.is-app .view { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
