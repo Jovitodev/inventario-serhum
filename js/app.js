@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=26';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=27';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -330,7 +330,8 @@ function route() {
   const r = (location.hash.replace('#/', '') || 'dashboard').split('?')[0];
   const fn = routes[r] || renderDashboard;
   $$('.sidebar nav a').forEach(a => a.classList.toggle('active', a.dataset.route === r));
-  $('#sidebar').classList.remove('open'); $('#sideOverlay').classList.remove('show');
+  closeSide();
+  const act = $('.sidebar nav a.active'); if ($('#mTitle')) $('#mTitle').textContent = act ? act.textContent.replace(/\d+/g, '').trim() : 'Inventário';
   const v = $('#view'); v.style.animation = 'none'; v.offsetHeight; v.style.animation = '';
   fn(v); icons();
 }
@@ -1509,8 +1510,9 @@ function drawColab(v) {
       <div class="card card-pad colab-detail">${detail || `<div class="empty"><div class="kpi-icon c-gray"><i data-lucide="users"></i></div><b>Nenhum colaborador ainda</b><span>Cadastre o utilizador nos dispositivos para começar.</span></div>`}</div>
     </div>`;
   $$('[data-ctab]', v).forEach(b => b.onclick = () => { C.tab = b.dataset.ctab; C.sel = null; C.q = ''; drawColab(v); });
-  $$('[data-p]', v).forEach(b => b.onclick = () => { C.sel = b.dataset.p; drawColab(v); });
-  $$('[data-d]', v).forEach(b => b.onclick = () => { C.sel = b.dataset.d; drawColab(v); });
+  const pick = id => { C.sel = id; drawColab(v); if (innerWidth <= 900) { const d = $('.colab-detail', v), top = $('#mTop')?.offsetHeight || 0; if (d) { let y = 0; for (let e = d; e; e = e.offsetParent) y += e.offsetTop; scrollTo({ top: y - top - 12, behavior: 'smooth' }); } } };
+  $$('[data-p]', v).forEach(b => b.onclick = () => pick(b.dataset.p));
+  $$('[data-d]', v).forEach(b => b.onclick = () => pick(b.dataset.d));
   $$('.colab-detail [data-dev]', v).forEach(b => b.dataset.dev && (b.onclick = () => showDevice(b.dataset.dev)));
   $('.colab-detail', v)?.classList.add('ready');
   const cq = $('#cq', v);
@@ -1796,8 +1798,10 @@ $('#refreshBtn').onclick = async () => {
   const b = $('#refreshBtn svg'); b?.classList.add('spin');
   await loadAll(); route(); toast('info', 'Dados atualizados');
 };
-$('#menuBtn').onclick = () => { $('#sidebar').classList.add('open'); $('#sideOverlay').classList.add('show'); };
-$('#sideOverlay').onclick = () => { $('#sidebar').classList.remove('open'); $('#sideOverlay').classList.remove('show'); };
+$('#menuBtn').onclick = () => openSide();
+$('#sideOverlay').onclick = () => closeSide();
+$('#mNew').onclick = () => $('#newBtn').click();
+addEventListener('keydown', e => { if (e.key === 'Escape' && $('#sidebar').classList.contains('open')) closeSide(); });
 $('#globalSearch').addEventListener('input', debounce(e => {
   state.filters.q = e.target.value;
   if (!location.hash.startsWith('#/dispositivos')) { location.hash = '#/dispositivos'; }
@@ -1991,4 +1995,43 @@ enhanceAll(document.body);
         <div><b>3</b><span>O Inventário abre em janela própria e ganha atalho na área de trabalho e no menu Iniciar.</span></div>`}
       </div>`, 'sm');
   };
+})();
+
+/* ================= Menu lateral no celular: abrir, fechar e deslizar ================= */
+function openSide() { $('#sidebar').classList.add('open'); $('#sideOverlay').classList.add('show'); document.documentElement.classList.add('side-lock'); }
+function closeSide() { $('#sidebar').classList.remove('open'); $('#sideOverlay').classList.remove('show'); document.documentElement.classList.remove('side-lock'); }
+(() => {
+  const side = $('#sidebar'), ov = $('#sideOverlay');
+  const mobile = () => matchMedia('(max-width: 860px)').matches;
+  let x0 = 0, y0 = 0, dx = 0, mode = null, wasOpen = false, W = 0, t0 = 0;
+  const blocked = el => el.closest('input, textarea, select, .modal, .drawer, .kanban, .tabs, .table-wrap, .combo-panel, .ac-panel, [data-noswipe]');
+  addEventListener('touchstart', e => {
+    if (!mobile() || e.touches.length > 1) return;
+    wasOpen = side.classList.contains('open');
+    if (!wasOpen && (blocked(e.target) || document.querySelector('.modal-wrap:not(.hidden), .drawer-wrap:not(.hidden)'))) { mode = 'off'; return; }
+    const p = e.touches[0]; x0 = p.clientX; y0 = p.clientY; dx = 0; mode = null; W = side.offsetWidth; t0 = Date.now();
+  }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (!mobile() || mode === 'off' || e.touches.length > 1) return;
+    const p = e.touches[0]; dx = p.clientX - x0; const dy = p.clientY - y0;
+    if (mode === null) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      mode = Math.abs(dx) > Math.abs(dy) * 1.3 && (wasOpen ? dx < 0 : dx > 0) ? 'drag' : 'off';
+      if (mode === 'drag') { side.classList.add('dragging'); ov.classList.add('show', 'dragging'); }
+    }
+    if (mode !== 'drag') return;
+    const pos = wasOpen ? Math.min(0, dx) : Math.min(0, -W + dx);
+    side.style.transform = `translateX(${pos}px)`;
+    ov.style.opacity = String(1 + pos / W);
+  }, { passive: true });
+  addEventListener('touchend', () => {
+    if (mode !== 'drag') { mode = null; return; }
+    const fast = Math.abs(dx) / Math.max(1, Date.now() - t0) > 0.45;
+    const open = wasOpen ? !(dx < -W * 0.35 || (fast && dx < -30)) : (dx > W * 0.35 || (fast && dx > 30));
+    side.classList.remove('dragging'); ov.classList.remove('dragging');
+    side.style.transform = ''; ov.style.opacity = '';
+    open ? openSide() : closeSide();
+    mode = null;
+  });
+  addEventListener('touchcancel', () => { side.classList.remove('dragging'); ov.classList.remove('dragging'); side.style.transform = ''; ov.style.opacity = ''; if (!side.classList.contains('open')) ov.classList.remove('show'); mode = null; });
 })();
