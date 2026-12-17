@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=22';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=23';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -1507,13 +1507,83 @@ function timelineItem(h) {
   const diff = h.acao === 'editado' && h.alteracoes ? `<div class="diff">${Object.entries(h.alteracoes).map(([k, c]) => `<div><span>${esc(FIELD_LABEL[k] || k)}</span><s>${esc(fmt(k, c.de))}</s>→<ins>${esc(fmt(k, c.para))}</ins></div>`).join('')}</div>` : '';
   return `<div class="tl-item"><div class="kpi-icon ${cfg[0]}"><i data-lucide="${cfg[1]}"></i></div><div class="tl-body"><b>${esc(h.autor ? h.autor.split('@')[0] : 'Sistema')}</b> ${cfg[2]} <b>${esc(h.patrimonio || '')}</b><small>${fmtDate(h.created_at)} · ${ago(h.created_at)}</small>${diff}</div></div>`;
 }
+let histF = { q: '', acao: '', per: '', shown: 40 };
 async function renderHistory(v) {
   v.innerHTML = `<div class="page-head"><div><h1>Histórico</h1><p>Todas as alterações feitas no inventário (últimas 200)</p></div></div>
-    <div class="card card-pad"><div class="timeline" id="tl">${'<div class="skel" style="height:56px;margin-bottom:12px"></div>'.repeat(5)}</div></div>`;
-  const h = await loadHistory();
-  const tl = $('#tl'); if (!tl) return;
-  tl.innerHTML = h.length ? h.map(timelineItem).join('') : `<div class="empty"><div class="kpi-icon c-gray"><i data-lucide="history"></i></div><b>Sem registros ainda</b><span>As próximas alterações aparecerão aqui.</span></div>`;
+    <div class="hist-stats" id="hStats">${'<div class="skel" style="height:78px"></div>'.repeat(4)}</div>
+    <div class="card toolbar">
+      <div class="search-local"><i data-lucide="search"></i><input class="input" id="hq" placeholder="Buscar patrimônio, pessoa ou campo alterado…" value="${esc(histF.q)}"></div>
+      <div class="chips" id="hAcao">${[['', 'Tudo'], ['criado', 'Cadastros'], ['editado', 'Edições'], ['excluido', 'Exclusões']].map(([k, l]) => `<button class="chip ${histF.acao === k ? 'active' : ''}" data-a="${k}">${l}</button>`).join('')}</div>
+      <div class="seg hist-per" id="hPer">${[['', 'Sempre'], ['1', 'Hoje'], ['7', '7 dias'], ['30', '30 dias']].map(([k, l]) => `<button class="${histF.per === k ? 'active' : ''}" data-p="${k}">${l}</button>`).join('')}</div>
+    </div>
+    <div id="hList"><div class="card card-pad">${'<div class="skel" style="height:64px;margin-bottom:12px"></div>'.repeat(5)}</div></div>`;
   icons();
+  const all = await loadHistory();
+  if (!$('#hList')) return;
+  const dayKey = d => new Date(d).toDateString();
+  const today = new Date(); const yest = new Date(Date.now() - 864e5);
+  const stat = (icon, cls, n, l) => `<div class="card hist-stat ${cls}"><div class="kpi-ico"><i data-lucide="${icon}"></i></div><div><b>${n}</b><span>${l}</span></div></div>`;
+  $('#hStats').innerHTML = stat('history', 'st-primary', all.length, 'Registros')
+    + stat('plus', 'st-green', all.filter(h => h.acao === 'criado').length, 'Cadastros')
+    + stat('pencil', 'st-blue', all.filter(h => h.acao === 'editado').length, 'Edições')
+    + stat('trash-2', 'st-red', all.filter(h => h.acao === 'excluido').length, 'Exclusões');
+  const draw = () => {
+    const q = norm(histF.q).trim();
+    const since = histF.per ? new Date(new Date().setHours(0, 0, 0, 0) - (histF.per - 1) * 864e5) : null;
+    const list = all.filter(h => (!histF.acao || h.acao === histF.acao) && (!since || new Date(h.created_at) >= since)
+      && (!q || norm([h.patrimonio, h.autor, authorName(h.autor), ...Object.keys(h.alteracoes || {}).map(k => FIELD_LABEL[k] || k), ...Object.values(h.alteracoes || {}).flatMap(c => [c?.de, c?.para])].join(' ')).includes(q)));
+    const L = $('#hList');
+    if (!list.length) { L.innerHTML = `<div class="card empty"><div class="kpi-icon c-gray"><i data-lucide="${all.length ? 'search-x' : 'history'}"></i></div><b>${all.length ? 'Nada encontrado' : 'Sem registros ainda'}</b><span>${all.length ? 'Ajuste a busca ou os filtros.' : 'As próximas alterações aparecerão aqui.'}</span></div>`; icons(); return; }
+    const page = list.slice(0, histF.shown);
+    let html = '', last = '';
+    page.forEach((h, i) => {
+      const k = dayKey(h.created_at);
+      if (k !== last) {
+        if (last) html += '</div>';
+        const dt = new Date(h.created_at);
+        const label = k === today.toDateString() ? 'Hoje' : k === yest.toDateString() ? 'Ontem' : (s => s[0].toUpperCase() + s.slice(1))(dt.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }));
+        const n = list.filter(x => dayKey(x.created_at) === k).length;
+        html += `<div class="hist-day"><span><i data-lucide="calendar-days"></i>${label}</span><em>${n} registro(s)</em></div><div class="hist-group">`;
+        last = k;
+      }
+      html += histCard(h, i);
+    });
+    html += '</div>';
+    if (list.length > page.length) html += `<button class="btn ghost block hist-more" id="hMore"><i data-lucide="chevrons-down"></i> Mostrar mais (${list.length - page.length} restante(s))</button>`;
+    L.innerHTML = html; icons();
+    $('#hMore', L) && ($('#hMore', L).onclick = () => { histF.shown += 40; draw(); });
+    $$('[data-more]', L).forEach(btn => btn.onclick = e => { e.stopPropagation(); btn.closest('.hist-card').classList.add('open'); btn.remove(); });
+    $$('[data-hdev]', L).forEach(el => el.onclick = () => state.devices.some(d => d.id === el.dataset.hdev) ? showDevice(el.dataset.hdev) : toast('info', 'Dispositivo não existe mais', 'Ele foi excluído do inventário.'));
+  };
+  $('#hq').oninput = debounce(e => { histF.q = e.target.value; histF.shown = 40; draw(); }, 150);
+  $$('[data-a]', v).forEach(b => b.onclick = () => { histF.acao = b.dataset.a; histF.shown = 40; $$('[data-a]', v).forEach(x => x.classList.toggle('active', x === b)); draw(); });
+  $$('[data-p]', v).forEach(b => b.onclick = () => { histF.per = b.dataset.p; histF.shown = 40; $$('[data-p]', v).forEach(x => x.classList.toggle('active', x === b)); draw(); });
+  draw();
+}
+function authorName(email) {
+  if (!email) return 'Sistema';
+  const a = state.admins.find(x => x.email === String(email).toLowerCase());
+  return a?.nome || String(email).split('@')[0];
+}
+function histCard(h, i) {
+  const cfg = { criado: ['green', 'plus', 'cadastrou'], editado: ['blue', 'pencil', 'editou'], excluido: ['red', 'trash-2', 'excluiu'] }[h.acao] || ['gray', 'circle', h.acao];
+  const fmt = (k, val) => val == null || val === '' ? 'vazio' : k === 'status' ? (STATUS[val]?.label || val) : k === 'sala_id' ? (salaName(val) || 'sala removida') : String(val);
+  const ch = h.acao === 'editado' && h.alteracoes ? Object.entries(h.alteracoes) : [];
+  const nome = authorName(h.autor);
+  const time = new Date(h.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const dev = state.devices.find(d => d.id === h.device_id);
+  return `<div class="hist-card hc-${cfg[0]}" style="animation-delay:${Math.min(i, 20) * 25}ms">
+    <div class="hist-dot"><i data-lucide="${cfg[1]}"></i></div>
+    <div class="hist-main">
+      <div class="hist-line">
+        <div class="avatar xs">${initials(nome)}</div><b>${esc(nome)}</b><span>${cfg[2]}</span>
+        <button class="hist-pat" data-hdev="${h.device_id || ''}" title="${dev ? 'Abrir dispositivo' : ''}"><i data-lucide="${dev ? TIPO[dev.tipo].icon : 'box'}"></i>${esc(h.patrimonio || '—')}</button>
+        ${ch.length ? `<em class="hist-n">${ch.length} campo(s)</em>` : ''}
+        <time title="${fmtDate(h.created_at)}">${time} · ${ago(h.created_at)}</time>
+      </div>
+      ${ch.length ? `<div class="hist-diff">${ch.map(([k, c], j) => `<div class="hd-row${j >= 3 ? ' extra' : ''}"><span class="hd-label">${esc(FIELD_LABEL[k] || k)}</span><span class="hd-old">${esc(fmt(k, c?.de))}</span><i data-lucide="arrow-right"></i><span class="hd-new">${esc(fmt(k, c?.para))}</span></div>`).join('')}${ch.length > 3 ? `<button class="hd-more" data-more>+ ${ch.length - 3} alteração(ões)</button>` : ''}</div>` : ''}
+    </div>
+  </div>`;
 }
 
 /* ================= Admins ================= */
