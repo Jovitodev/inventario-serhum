@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=21';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -648,6 +648,44 @@ function cfgCell(d) {
   const speed = d.velocidade ? `<span title="Velocidade da memória"><i data-lucide="zap"></i>${esc(d.velocidade.replace(/\s*MT\/s/i, ''))}<small>MT/s</small></span>` : '';
   return `<div class="cfg">${ram}${chip('hard-drive', d.armazenamento, 'disk', 'Armazenamento')}</div>${speed || slots ? `<div class="cfg-meta">${speed}${slots}</div>` : ''}`;
 }
+/* Campo de pessoa: digita livremente e recebe sugestões dos colaboradores já salvos */
+function userAutocomplete(inp, people) {
+  const wrap = inp.closest('.user-ac'), clear = $('.ac-clear', wrap), hint = wrap.nextElementSibling;
+  let panel = null, shown = [], active = -1;
+  const hl = label => { const s = norm(inp.value).trim(); const i = s ? norm(label).indexOf(s) : -1; return i < 0 ? esc(label) : esc(label.slice(0, i)) + '<mark>' + esc(label.slice(i, i + s.length)) + '</mark>' + esc(label.slice(i + s.length)); };
+  const updHint = () => {
+    const v = inp.value.trim();
+    wrap.classList.toggle('has-value', !!v);
+    hint.innerHTML = !v ? 'Deixe vazio se ninguém estiver usando.' : people.some(p => norm(p) === norm(v)) ? '<i data-lucide="check"></i> Colaborador já cadastrado' : '<i data-lucide="user-plus"></i> Novo colaborador: será salvo com este nome';
+    hint.className = 'ac-hint' + (v && !people.some(p => norm(p) === norm(v)) ? ' new' : '');
+    icons();
+  };
+  const close = () => { if (panel) { panel.remove(); panel = null; } active = -1; };
+  const place = () => { if (!panel) return; const rc = inp.getBoundingClientRect(); const up = innerHeight - rc.bottom < 260 && rc.top > 260; panel.style.left = rc.left + 'px'; panel.style.width = rc.width + 'px'; panel.style.top = up ? '' : rc.bottom + 6 + 'px'; panel.style.bottom = up ? innerHeight - rc.top + 6 + 'px' : ''; };
+  const render = () => {
+    const q = norm(inp.value).trim();
+    shown = people.filter(p => !q || norm(p).includes(q)).slice(0, 50);
+    if (!shown.length || (shown.length === 1 && norm(shown[0]) === q)) return close();
+    if (!panel) { panel = document.createElement('div'); panel.className = 'combo-panel ac-panel'; document.body.appendChild(panel); panel.onmousedown = e => e.preventDefault(); panel.onclick = e => { const el = e.target.closest('[data-k]'); if (el) pick(shown[+el.dataset.k]); }; }
+    panel.innerHTML = `<div class="combo-list" style="max-height:240px">${shown.map((p, k) => `<div class="combo-opt${k === active ? ' active' : ''}" data-k="${k}"><span><span class="ac-av">${initials(p)}</span>${hl(p)}</span></div>`).join('')}</div>`;
+    place();
+  };
+  const pick = p => { inp.value = p; close(); updHint(); inp.dispatchEvent(new Event('change', { bubbles: true })); };
+  inp.addEventListener('input', () => { active = -1; render(); updHint(); });
+  inp.addEventListener('focus', render);
+  inp.addEventListener('blur', () => setTimeout(close, 120));
+  inp.addEventListener('keydown', e => {
+    if (!panel) { if (e.key === 'ArrowDown') { render(); e.preventDefault(); } return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); active = (active + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length; render(); panel?.querySelector('.active')?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); pick(shown[active]); }
+    else if (e.key === 'Escape') { e.stopPropagation(); close(); }
+  });
+  clear.onclick = () => { inp.value = ''; updHint(); inp.focus(); };
+  inp.closest('.modal-body')?.addEventListener('scroll', place, { passive: true });
+  addEventListener('resize', place);
+  new MutationObserver((_, o) => { if (!inp.isConnected) { close(); o.disconnect(); } }).observe(document.body, { childList: true, subtree: true });
+  updHint();
+}
 /* ================= Form ================= */
 function nextPatrimonio(tipo) {
   const p = TIPO[tipo].prefix;
@@ -662,13 +700,11 @@ function deviceForm(d = null) {
   // Setor/Sala: usa o vínculo atual ou tenta casar o texto antigo de "setor" com uma sala cadastrada
   const salaSel = d.sala_id || state.salas.find(s => d.setor && norm(s.nome) === norm(d.setor))?.id || '';
   const people = colabNames();
-  const userKnown = !d.utilizador || people.some(p => norm(p) === norm(d.utilizador));
   const fieldHTML = f => `<label class="field ${f.span === 2 ? 'span-2' : ''}" data-only="${f.only || ''}"><span>${f.label}${f.req ? ' <b>*</b>' : ''}</span>
     ${f.secret ? `<div class="input-icon"><i data-lucide="key-round"></i><input class="input" type="password" name="${f.k}" value="${esc(d[f.k])}" autocomplete="off"><button type="button" class="eye" data-eye2><i data-lucide="eye"></i></button></div>`
       : f.sel ? `<select class="input" name="${f.k}" data-sel="${f.k}" data-cur="${esc(mapOpt(f.k, d[f.k]))}"></select>`
       : f.sala ? `<select class="input" name="sala_id"><option value="">— Sem setor / sala —</option>${state.salas.map(s => `<option value="${s.id}" ${salaSel === s.id ? 'selected' : ''}>${esc(s.nome)}${s.lider ? ' · ' + esc(s.lider) : ''}</option>`).join('')}</select>`
-      : f.user ? `<div class="user-pick"><select class="input" name="utilizador"><option value="">— Ninguém (sem utilizador) —</option>${people.map(p => `<option ${d.utilizador && norm(p) === norm(d.utilizador) ? 'selected' : ''}>${esc(p)}</option>`).join('')}${userKnown ? '' : `<option selected>${esc(d.utilizador)}</option>`}<option value="__novo">+ Novo colaborador…</option></select>
-          <input class="input hidden" name="utilizador_novo" placeholder="Nome completo do colaborador" autocomplete="off"></div>`
+      : f.user ? `<div class="user-ac input-icon"><i data-lucide="user-round"></i><input class="input" name="utilizador" value="${esc(d.utilizador || '')}" placeholder="Digite o nome ou escolha da lista" autocomplete="off" spellcheck="false"><button type="button" class="ac-clear" title="Limpar (sem utilizador)"><i data-lucide="x"></i></button></div><small class="ac-hint"></small>`
       : f.suffix ? `<div class="input-suffix"><input class="input" type="number" min="0" step="1" name="${f.k}" value="${esc(String(d[f.k] || '').replace(/\D/g, ''))}" placeholder="Ex.: 3200"><span>${f.suffix}</span></div>`
       : `<input class="input" name="${f.k}" ${f.type ? `type="${f.type}" step="0.01" min="0"` : ''} ${f.list ? `list="dl-${f.list}"` : ''} ${f.req ? 'required' : ''} placeholder="${esc(f.ph || '')}" value="${esc(d[f.k])}" autocomplete="off">`}</label>`;
   const m = openModal(`
@@ -702,8 +738,7 @@ function deviceForm(d = null) {
       sel.innerHTML = `<option value="">— Selecione —</option>${[...list, ...extra].map(o => `<option ${o === cur ? 'selected' : ''}>${esc(o)}</option>`).join('')}`;
     });
   };
-  const userSel = form.utilizador, userNew = form.utilizador_novo;
-  userSel.onchange = () => { const n = userSel.value === '__novo'; userNew.classList.toggle('hidden', !n); if (n) userNew.focus(); };
+  userAutocomplete(form.utilizador, people.filter(p => !/[?\uFFFD]/.test(p)));
   form.patrimonio.oninput = () => form.patrimonio.dataset.touched = 1;
   $$('[name=tipo]', form).forEach(r => r.onchange = applyTipo); applyTipo();
   $$('[data-eye2]', form).forEach(b => b.onclick = () => { const i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; });
@@ -713,11 +748,7 @@ function deviceForm(d = null) {
     const tipo = fd.get('tipo');
     for (const [k, val] of fd.entries()) row[k] = String(val).trim() || null;
     FIELDS.filter(f => f.only && f.only !== tipo).forEach(f => row[f.k] = null);
-    if (row.utilizador === '__novo') {
-      row.utilizador = row.utilizador_novo;
-      if (!row.utilizador) { userNew.closest('.field').classList.add('invalid'); return toast('warn', 'Informe o nome do novo colaborador'); }
-    }
-    delete row.utilizador_novo;
+    if (row.utilizador) { row.utilizador = row.utilizador.replace(/\s+/g, ' '); const known = people.find(p => norm(p) === norm(row.utilizador)); if (known) row.utilizador = known; }
     if (row.velocidade) row.velocidade = row.velocidade.replace(/\D/g, '') + 'MT/s';
     row.setor = row.sala_id ? salaName(row.sala_id) : null;
     row.valor = row.valor ? Number(String(row.valor).replace(',', '.')) : null;

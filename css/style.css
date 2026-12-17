@@ -1005,3 +1005,15 @@ tbody tr:hover .cfg-chip:not(.empty) { transform: translateY(-1px); }
   .toolbar.f-open > .combo { animation: rise .3s var(--ease) both; }
 }
 @media (max-width: 760px) { .toolbar .chips { gap: 5px; } .toolbar .chips .chip { padding: 6px 10px; font-size: 12.5px; } }
+/* ---------- Campo de pessoa (texto livre + sugestões) ---------- */
+.user-ac input { padding-right: 38px; }
+.ac-clear { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border-radius: 8px; display: none; place-items: center; color: var(--muted); }
+.ac-clear:hover { background: var(--red-soft); color: var(--red); }
+.ac-clear svg { width: 15px; height: 15px; }
+.user-ac.has-value .ac-clear { display: grid; }
+.ac-hint { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); margin-top: 6px; min-height: 16px; }
+.ac-hint svg { width: 13px; height: 13px; }
+.ac-hint.new { color: var(--primary); font-weight: 600; }
+.ac-panel { z-index: 96; }
+.ac-av { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10px; font-weight: 700; color: #fff; background: linear-gradient(135deg, #f79009, #f04438); margin-right: 9px; vertical-align: middle; }
+.ac-panel .combo-opt > span { display: flex; align-items: center; }
