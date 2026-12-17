@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=27';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=28';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -1809,6 +1809,7 @@ $('#globalSearch').addEventListener('input', debounce(e => {
 }, 250));
 const applyTheme = t => {
   document.documentElement.dataset.theme = t; localStorage.setItem('inv-theme', t);
+  syncBarColor();
   $('#themeBtn').innerHTML = `<i data-lucide="${t === 'dark' ? 'sun' : 'moon'}"></i>`; $('#themeBtn').title = t === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'; icons();
 };
 $('#themeBtn').onclick = () => {
@@ -1998,8 +1999,9 @@ enhanceAll(document.body);
 })();
 
 /* ================= Menu lateral no celular: abrir, fechar e deslizar ================= */
-function openSide() { $('#sidebar').classList.add('open'); $('#sideOverlay').classList.add('show'); document.documentElement.classList.add('side-lock'); }
-function closeSide() { $('#sidebar').classList.remove('open'); $('#sideOverlay').classList.remove('show'); document.documentElement.classList.remove('side-lock'); }
+function syncBarColor() { const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = getComputedStyle(document.documentElement).getPropertyValue(document.documentElement.classList.contains('side-lock') ? '--side' : '--bg').trim() || '#0d0f1c'; }
+function openSide() { $('#sidebar').classList.add('open'); $('#sideOverlay').classList.add('show'); document.documentElement.classList.add('side-lock'); syncBarColor(); }
+function closeSide() { $('#sidebar').classList.remove('open'); $('#sideOverlay').classList.remove('show'); document.documentElement.classList.remove('side-lock'); syncBarColor(); }
 (() => {
   const side = $('#sidebar'), ov = $('#sideOverlay');
   const mobile = () => matchMedia('(max-width: 860px)').matches;

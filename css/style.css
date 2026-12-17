@@ -1211,3 +1211,20 @@ tbody tr:hover .cfg-chip:not(.empty) { transform: translateY(-1px); }
 }
 @media (max-width: 860px) { .side-search kbd { display: none; } }
 @media (max-width: 860px) { .colab-layout { align-items: stretch; } .colab-list, .colab-detail { width: 100%; min-height: 0 !important; } }
+/* ---------- iPhone/Safari: bordas da tela na cor certa e menu inteiro ---------- */
+html { background: var(--bg); }
+html.side-lock { background: var(--side); }
+@media (max-width: 860px) {
+  .sidebar { top: 0; bottom: 0; height: auto; max-height: none; }
+  .sidebar .brand { padding-top: 4px; }
+  .sidebar nav { gap: 1px; flex: 1 1 auto; }
+  .sidebar nav a { padding: 9px 12px; }
+  .sidebar .side-new { margin: 10px 0 !important; }
+  .sidebar .side-search { margin-bottom: 8px; }
+  .sidebar .side-tools { margin: 8px 0; }
+}
+@media (max-width: 860px) and (max-height: 800px) {
+  .sidebar .side-label { display: none; }
+  .sidebar nav a { padding: 7px 12px; }
+  .sidebar .brand { padding-bottom: 12px; }
+}
