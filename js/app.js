@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=28';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=29';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -1981,7 +1981,12 @@ enhanceAll(document.body);
   const btn = $('#installBtn');
   let deferred = null;
   if (standalone) { document.documentElement.classList.add('is-app'); return; }
-  if (ios) btn.classList.remove('hidden');
+  if (ios) {
+    btn.classList.remove('hidden');
+    let seen = false; try { seen = localStorage.getItem('inv-ios-tip') === '1'; } catch {}
+    if (!seen) setTimeout(() => topBanner({ id: 'iosTip', icon: 'maximize', tone: 'info', title: 'Use em tela cheia', text: 'Instale o Inventário na Tela de Início para esconder as barras do Safari.', action: 'Como instalar',
+      onAction: () => btn.click(), onClose: () => { try { localStorage.setItem('inv-ios-tip', '1'); } catch {} } }), 2500);
+  }
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; btn.classList.remove('hidden'); });
   addEventListener('appinstalled', () => { btn.classList.add('hidden'); deferred = null; toast('success', 'Aplicativo instalado!', 'Abra o Inventário pelo ícone na área de trabalho ou na tela inicial.'); });
   btn.onclick = async () => {
@@ -2036,4 +2041,51 @@ function closeSide() { $('#sidebar').classList.remove('open'); $('#sideOverlay')
     mode = null;
   });
   addEventListener('touchcancel', () => { side.classList.remove('dragging'); ov.classList.remove('dragging'); side.style.transform = ''; ov.style.opacity = ''; if (!side.classList.contains('open')) ov.classList.remove('show'); mode = null; });
+})();
+
+/* ================= Avisos no topo (nova versão / dicas) ================= */
+function topBanner({ id, icon, tone = 'primary', title, text, action, onAction, onClose, closable = true }) {
+  if (document.getElementById(id)) return;
+  const el = document.createElement('div');
+  el.className = 'top-banner tb-' + tone; el.id = id; el.setAttribute('role', 'status');
+  el.innerHTML = `<div class="tb-ico"><i data-lucide="${icon}"></i></div><div class="tb-txt"><b>${esc(title)}</b><span>${esc(text)}</span></div>
+    ${action ? `<button class="btn primary sm tb-act"><i data-lucide="${tone === 'primary' ? 'refresh-cw' : 'arrow-right'}"></i>${esc(action)}</button>` : ''}
+    ${closable ? '<button class="icon-btn tb-x" title="Fechar" aria-label="Fechar"><i data-lucide="x"></i></button>' : ''}`;
+  const wrap = document.getElementById('topBanners') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'topBanners', className: 'top-banners' }));
+  wrap.appendChild(el); icons();
+  const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 300); };
+  el.querySelector('.tb-act')?.addEventListener('click', () => { onAction?.(el); });
+  el.querySelector('.tb-x')?.addEventListener('click', () => { close(); onClose?.(); });
+  return el;
+}
+
+(() => {
+  const verOf = s => (String(s).match(/app\.js\?v=([\w.-]+)/) || [])[1];
+  const current = verOf(document.querySelector('script[src*="app.js"]')?.getAttribute('src'));
+  if (!current) return;
+  let shown = false, last = 0;
+  const check = async () => {
+    if (shown || !navigator.onLine || Date.now() - last < 60000) return;
+    last = Date.now();
+    try {
+      const html = await (await fetch('./index.html?check=' + Date.now(), { cache: 'no-store' })).text();
+      const latest = verOf(html);
+      if (latest && latest !== current) showUpdate();
+    } catch {}
+  };
+  window.showUpdate = () => {
+    if (shown) return; shown = true;
+    topBanner({ id: 'updBanner', icon: 'sparkles', tone: 'primary', title: 'Nova atualização disponível', text: 'Atualize para usar a versão mais recente do Inventário.', action: 'Atualizar',
+      onAction: async el => {
+        const b = el.querySelector('.tb-act'); b.disabled = true; b.innerHTML = '<i data-lucide="loader-2" class="spin"></i>Atualizando…'; icons();
+        try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch {}
+        try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch {}
+        location.reload();
+      },
+      onClose: () => { shown = false; last = Date.now() + 30 * 60000; } });
+  };
+  setTimeout(check, 8000);
+  setInterval(check, 5 * 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+  addEventListener('online', check);
 })();
