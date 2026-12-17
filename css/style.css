@@ -1074,3 +1074,50 @@ tbody tr:hover .cfg-chip:not(.empty) { transform: translateY(-1px); }
   .hd-label { grid-column: 1 / -1; }
   .hist-card { padding: 12px 12px 12px 26px; }
 }
+
+/* ---------- Colaboradores ---------- */
+.colab-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.colab-kpis .kpi { cursor: default; }
+.colab-list { padding: 14px; }
+.colab-item { position: relative; padding: 10px 12px; }
+.colab-item.active { background: color-mix(in srgb, var(--primary) 12%, transparent); box-shadow: inset 3px 0 0 var(--primary); }
+.colab-item .avatar { position: relative; }
+.av-on { position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; background: #12b76a; box-shadow: 0 0 0 2px var(--surface); }
+.colab-item.active .av-on { box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 12%, var(--surface)); }
+.colab-detail { padding: 0; overflow: hidden; }
+.colab-hero { --h: 250; position: relative; display: flex; align-items: center; gap: 18px; padding: 24px; margin: 0; border: 0; background: linear-gradient(120deg, hsl(var(--h) 70% 55% / .16), hsl(calc(var(--h) + 40) 70% 55% / .06) 60%, transparent); border-bottom: 1px solid var(--border); }
+.colab-hero.dev { --h: 215; }
+.avatar.xl { width: 68px; height: 68px; border-radius: 20px; font-size: 22px; box-shadow: 0 10px 24px -10px rgba(16,24,40,.5); flex-shrink: 0; }
+.colab-hero h2 { font-size: 21px; letter-spacing: -.01em; }
+.colab-hero p { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.colab-hero-main { flex: 1; min-width: 0; }
+.colab-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.colab-pills span { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 20px; background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); }
+.colab-pills span.on { background: var(--green-soft); color: var(--green); border-color: transparent; }
+.colab-pills svg { width: 13px; height: 13px; }
+.colab-detail > .colab-sec, .colab-detail > .posse-chain, .colab-detail > p, .colab-detail > .empty { margin: 20px 24px; }
+.colab-sec h4 { display: flex; align-items: center; gap: 7px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 12px; }
+.colab-sec h4 svg { width: 14px; height: 14px; color: var(--primary); }
+.colab-devs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 10px; }
+.colab-dev { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface-2); cursor: pointer; transition: border-color .2s, transform .2s var(--ease), box-shadow .2s; animation: rise .4s var(--ease) both; }
+.colab-dev:hover { border-color: var(--primary); transform: translateY(-2px); box-shadow: 0 10px 22px -14px var(--primary); }
+.colab-dev.gone { cursor: default; opacity: .6; }
+.colab-dev .kpi-icon { width: 38px; height: 38px; border-radius: 11px; }
+.colab-dev .kpi-icon svg { width: 18px; height: 18px; }
+.colab-dev-main b { display: block; font-size: 14.5px; }
+.colab-dev-main small { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.colab-dev-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 12px; padding-top: 9px; margin-top: 6px; border-top: 1px dashed var(--border); font-size: 12px; color: var(--muted); }
+.colab-dev-foot span { display: inline-flex; align-items: center; gap: 5px; }
+.colab-dev-foot svg { width: 13px; height: 13px; }
+.colab-none { display: flex; align-items: center; gap: 8px; padding: 16px; border: 1.5px dashed var(--border); border-radius: 12px; color: var(--muted); font-size: 13px; }
+.colab-none svg { width: 17px; height: 17px; }
+.colab-hero.dev .btn { flex-shrink: 0; }
+@media (max-width: 760px) {
+  .colab-kpis { grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .colab-kpis .kpi { padding: 12px; }
+  .colab-kpis .kpi b { font-size: 20px; }
+  .colab-kpis .kpi > span { font-size: 11.5px; }
+  .colab-hero { padding: 18px; gap: 14px; }
+  .avatar.xl { width: 54px; height: 54px; font-size: 18px; border-radius: 16px; }
+  .colab-detail > .colab-sec, .colab-detail > .posse-chain, .colab-detail > p { margin: 16px; }
+}

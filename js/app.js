@@ -1,5 +1,5 @@
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=23';
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=24';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -199,6 +199,7 @@ $('#authForm').onsubmit = async e => {
     const msg = /Invalid login/i.test(err.message) ? 'E-mail ou senha incorretos.'
       : /Email not confirmed/i.test(err.message) ? 'Confirme seu e-mail pelo link recebido antes de entrar.'
       : /already registered/i.test(err.message) ? 'Este e-mail já tem conta. Use "Entrar".'
+      : /saving new user|não foi liberado/i.test(err.message) ? 'Este e-mail não foi liberado por um administrador. Peça a um administrador do inventário para adicioná-lo.'
       : err.message;
     toast('error', 'Não foi possível continuar', msg);
     $('.auth-card').animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'translateX(0)' }], { duration: 300 });
@@ -1415,6 +1416,8 @@ function periodText(s) {
   const ini = s.start ? dOnly(s.start) : 'antes do registro';
   return s.end ? `${ini} → ${dOnly(s.end)}` : `desde ${ini}`;
 }
+const avHue = s => [...norm(s || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+const avStyle = s => { const h = avHue(s); return `style="background:linear-gradient(135deg,hsl(${h} 72% 58%),hsl(${(h + 40) % 360} 70% 48%))"`; };
 async function renderColaboradores(v) {
   if (!state.posse) v.innerHTML = `<div class="page-head"><div><h1>Colaboradores</h1><p>Quem está com cada dispositivo e por onde ele já passou</p></div></div>
     <div class="card card-pad">${'<div class="skel" style="height:48px;margin-bottom:10px"></div>'.repeat(5)}</div>`;
@@ -1447,23 +1450,38 @@ function drawColab(v) {
   const firstLog = (state.posse || [])[0]?.created_at;
   const moves = tls.reduce((n, t) => n + t.segs.length - 1, 0);
 
-  const personItem = p => `<button class="colab-item ${C.sel === p.key ? 'active' : ''}" data-p="${esc(p.key)}"><div class="avatar">${initials(p.nome)}</div><div><b>${esc(p.nome)}</b><small>${p.atual.length ? p.atual.map(x => esc(x.t.patrimonio)).join(', ') : '<span class="muted">Sem dispositivo agora</span>'}</small></div>${p.antes.length ? `<em title="Dispositivos que já passaram por esta pessoa">${p.antes.length}</em>` : ''}</button>`;
+  const personItem = p => `<button class="colab-item ${C.sel === p.key ? 'active' : ''}" data-p="${esc(p.key)}"><div class="avatar" ${avStyle(p.nome)}>${initials(p.nome)}${p.atual.length ? '<i class="av-on"></i>' : ''}</div><div><b>${esc(p.nome)}</b><small>${p.atual.length ? p.atual.map(x => esc(x.t.patrimonio)).join(', ') : '<span class="muted">Sem dispositivo agora</span>'}</small></div>${p.antes.length ? `<em title="Dispositivos que já passaram por esta pessoa">${p.antes.length}</em>` : ''}</button>`;
   const devItem = t => { const cur = t.segs[t.segs.length - 1]; return `<button class="colab-item ${C.sel === t.id ? 'active' : ''}" data-d="${t.id}"><div class="kpi-icon ${t.deleted ? 'c-gray' : 'c-blue'}"><i data-lucide="${TIPO[t.device?.tipo || 'notebook'].icon}"></i></div><div><b>${esc(t.patrimonio)}${t.deleted ? ' <span class="tag c-gray">excluído</span>' : ''}</b><small>${t.deleted ? '—' : esc(holderLabel(cur))}</small></div>${t.segs.length > 1 ? `<em title="Mudanças de responsável">${t.segs.length - 1}</em>` : ''}</button>`; };
 
   let detail = '';
   if (tab === 'pessoas' && C.sel) {
     const p = people.get(C.sel);
     const all = [...p.atual, ...p.antes].sort((a, b) => new Date(b.s.start || 0) - new Date(a.s.start || 0));
-    detail = `<div class="colab-head"><div class="avatar lg">${initials(p.nome)}</div><div><h2>${esc(p.nome)}</h2><p>${p.atual.length} dispositivo(s) agora · ${p.antes.length} anterior(es)</p></div></div>
-      <div class="timeline">${all.map(({ t, s }, i) => `<div class="tl-item" style="animation-delay:${i * 40}ms"><div class="kpi-icon ${s.end ? 'c-gray' : 'c-green'}"><i data-lucide="${TIPO[t.device?.tipo || 'notebook'].icon}"></i></div><div class="tl-body">
-        <b class="dev-link" data-dev="${t.deleted ? '' : t.id}">${esc(t.patrimonio)}</b> ${t.device ? `<span class="muted">${esc(t.device.marca || '')} ${esc(t.device.modelo || '')}</span>` : ''} <span class="tag c-${s.end ? 'gray' : 'green'}">${s.end ? 'Anterior' : 'Com ele(a) agora'}</span>
+    const h = avHue(p.nome);
+    const devCard = ({ t, s }, i) => `<div class="colab-dev${t.deleted ? ' gone' : ''}" data-dev="${t.deleted ? '' : t.id}" style="animation-delay:${i * 50}ms">
+        <div class="kpi-icon c-blue"><i data-lucide="${TIPO[t.device?.tipo || 'notebook'].icon}"></i></div>
+        <div class="colab-dev-main"><b>${esc(t.patrimonio)}</b><small>${t.device ? esc([t.device.marca, t.device.modelo].filter(Boolean).join(' ')) : 'Dispositivo excluído'}</small></div>
+        ${t.device ? statusBadge(t.device.status) : ''}
+        <div class="colab-dev-foot"><span><i data-lucide="calendar-check"></i>${periodText(s)}</span>${s.sala ? `<span><i data-lucide="door-open"></i>${esc(salaName(s.sala))}</span>` : ''}</div>
+      </div>`;
+    const atual = all.filter(x => !x.s.end), antes = all.filter(x => x.s.end);
+    detail = `<div class="colab-hero" style="--h:${h}">
+        <div class="avatar xl" ${avStyle(p.nome)}>${initials(p.nome)}</div>
+        <div class="colab-hero-main"><h2>${esc(p.nome)}</h2>
+          <div class="colab-pills"><span class="${atual.length ? 'on' : ''}"><i data-lucide="laptop"></i>${atual.length} com ele(a) agora</span><span><i data-lucide="history"></i>${antes.length} anterior(es)</span></div></div>
+      </div>
+      <div class="colab-sec"><h4><i data-lucide="circle-check"></i>Com ele(a) agora</h4>
+        ${atual.length ? `<div class="colab-devs">${atual.map(devCard).join('')}</div>` : '<div class="colab-none"><i data-lucide="package-open"></i>Nenhum dispositivo com esta pessoa no momento.</div>'}</div>
+      ${antes.length ? `<div class="colab-sec"><h4><i data-lucide="history"></i>Já passaram por ele(a)</h4>
+      <div class="timeline">${antes.map(({ t, s }, i) => `<div class="tl-item" style="animation-delay:${i * 40}ms"><div class="kpi-icon c-gray"><i data-lucide="${TIPO[t.device?.tipo || 'notebook'].icon}"></i></div><div class="tl-body">
+        <b class="dev-link" data-dev="${t.deleted ? '' : t.id}">${esc(t.patrimonio)}</b> ${t.device ? `<span class="muted">${esc(t.device.marca || '')} ${esc(t.device.modelo || '')}</span>` : ''}
         <small>${periodText(s)}</small>
         <div class="posse-flow">${s.prev ? `<span><i data-lucide="${holderIcon(s.prev)}"></i>Veio de: <b>${esc(holderLabel(s.prev))}</b></span>` : ''}${s.next ? `<span><i data-lucide="${holderIcon(s.next)}"></i>Foi para: <b>${esc(holderLabel(s.next))}</b></span>` : ''}${s.sala ? `<span><i data-lucide="door-open"></i>${esc(salaName(s.sala))}</span>` : ''}</div>
-      </div></div>`).join('')}</div>`;
+      </div></div>`).join('')}</div></div>` : ''}`;
   } else if (tab === 'dispositivos' && C.sel) {
     const t = tls.find(x => x.id === C.sel);
     const segs = [...t.segs].reverse();
-    detail = `<div class="colab-head"><div class="kpi-icon c-blue lg"><i data-lucide="${TIPO[t.device?.tipo || 'notebook'].icon}"></i></div><div><h2>${esc(t.patrimonio)}</h2><p>${t.device ? `${esc(t.device.marca || '')} ${esc(t.device.modelo || '')} · ${STATUS[t.device.status].label}` : 'Dispositivo excluído'}</p></div>${t.device ? `<button class="btn ghost sm" data-dev="${t.id}"><i data-lucide="eye"></i> Ver detalhes</button>` : ''}</div>
+    detail = `<div class="colab-head colab-hero dev"><div class="kpi-icon c-blue lg"><i data-lucide="${TIPO[t.device?.tipo || 'notebook'].icon}"></i></div><div><h2>${esc(t.patrimonio)}</h2><p>${t.device ? `${esc(t.device.marca || '')} ${esc(t.device.modelo || '')} · ${STATUS[t.device.status].label}` : 'Dispositivo excluído'}</p></div>${t.device ? `<button class="btn ghost sm" data-dev="${t.id}"><i data-lucide="eye"></i> Ver detalhes</button>` : ''}</div>
       <div class="posse-chain">${segs.map((s, i) => `<div class="posse-step ${i === 0 && !t.deleted ? 'now' : ''}" style="animation-delay:${i * 50}ms">
         <div class="kpi-icon ${s.user ? 'c-primary' : s.sala ? 'c-amber' : 'c-gray'}"><i data-lucide="${holderIcon(s)}"></i></div>
         <div><b>${esc(holderLabel(s))}</b>${i === 0 && !t.deleted ? ' <span class="tag c-green">Atual</span>' : ''}<small>${periodText(s)}${s.user && s.sala ? ' · ' + esc(salaName(s.sala)) : ''}</small>${s.por && s.start ? `<small class="muted">Alterado por ${esc(s.por.split('@')[0])}</small>` : ''}</div>
@@ -1472,10 +1490,10 @@ function drawColab(v) {
   }
 
   v.innerHTML = `<div class="page-head"><div><h1>Colaboradores</h1><p>Quem está com cada dispositivo e por onde ele já passou</p></div></div>
-    <div class="kpis">
-      <div class="card kpi"><div class="kpi-icon c-primary"><i data-lucide="users"></i></div><div><b>${P.length}</b><span>Colaboradores</span></div></div>
-      <div class="card kpi"><div class="kpi-icon c-green"><i data-lucide="laptop"></i></div><div><b>${P.filter(p => p.atual.length).length}</b><span>Com dispositivo agora</span></div></div>
-      <div class="card kpi"><div class="kpi-icon c-amber"><i data-lucide="repeat"></i></div><div><b>${moves}</b><span>Trocas registradas</span></div></div>
+    <div class="kpis colab-kpis">
+      <div class="card kpi" style="--kc:#5b5bf0"><div class="kpi-top"><div class="kpi-ico"><i data-lucide="users"></i></div></div><b>${P.length}</b><span>Colaboradores</span></div>
+      <div class="card kpi" style="--kc:#12b76a"><div class="kpi-top"><div class="kpi-ico"><i data-lucide="laptop"></i></div></div><b>${P.filter(p => p.atual.length).length}</b><span>Com dispositivo agora</span></div>
+      <div class="card kpi" style="--kc:#f79009"><div class="kpi-top"><div class="kpi-ico"><i data-lucide="repeat"></i></div></div><b>${moves}</b><span>Trocas registradas</span></div>
     </div>
     <div class="alert info"><i data-lucide="info"></i><div>As trocas de utilizador e de setor/sala ficam registradas automaticamente${firstLog ? ` desde <b>${dOnly(firstLog)}</b>` : ''}. O que aconteceu antes disso não aparece aqui.</div></div>
     <div class="tabs"><button data-ctab="pessoas" class="${tab === 'pessoas' ? 'active' : ''}"><i data-lucide="users"></i> Por colaborador <em>${P.length}</em></button><button data-ctab="dispositivos" class="${tab === 'dispositivos' ? 'active' : ''}"><i data-lucide="laptop"></i> Por dispositivo <em>${tls.length}</em></button></div>
@@ -1490,6 +1508,7 @@ function drawColab(v) {
   $$('[data-p]', v).forEach(b => b.onclick = () => { C.sel = b.dataset.p; drawColab(v); });
   $$('[data-d]', v).forEach(b => b.onclick = () => { C.sel = b.dataset.d; drawColab(v); });
   $$('.colab-detail [data-dev]', v).forEach(b => b.dataset.dev && (b.onclick = () => showDevice(b.dataset.dev)));
+  $('.colab-detail', v)?.classList.add('ready');
   const cq = $('#cq', v);
   cq.oninput = () => { C.q = cq.value; clearTimeout(cq._t); cq._t = setTimeout(() => { drawColab(v); const n = $('#cq'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 200); };
   icons();
