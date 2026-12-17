@@ -1249,3 +1249,5 @@ html.side-lock { background: var(--side); }
   .tb-txt { flex-basis: calc(100% - 100px); }
   .tb-act { flex: 1; justify-content: center; order: 3; margin-left: 50px; }
 }
+/* Senha/PIN do dispositivo: mascarado sem ser campo de senha (o navegador não oferece salvar) */
+.input.masked { -webkit-text-security: disc; text-security: disc; font-family: text-security-disc, inherit; letter-spacing: .12em; }

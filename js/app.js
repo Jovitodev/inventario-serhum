@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=29';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=30';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -707,7 +707,7 @@ function deviceForm(d = null) {
   const salaSel = d.sala_id || state.salas.find(s => d.setor && norm(s.nome) === norm(d.setor))?.id || '';
   const people = colabNames();
   const fieldHTML = f => `<label class="field ${f.span === 2 ? 'span-2' : ''}" data-only="${f.only || ''}"><span>${f.label}${f.req ? ' <b>*</b>' : ''}</span>
-    ${f.secret ? `<div class="input-icon"><i data-lucide="key-round"></i><input class="input" type="password" name="${f.k}" value="${esc(d[f.k])}" autocomplete="off"><button type="button" class="eye" data-eye2><i data-lucide="eye"></i></button></div>`
+    ${f.secret ? `<div class="input-icon"><i data-lucide="key-round"></i><input class="input masked" type="text" name="${f.k}" value="${esc(d[f.k])}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other"><button type="button" class="eye" data-eye2><i data-lucide="eye"></i></button></div>`
       : f.sel ? `<select class="input" name="${f.k}" data-sel="${f.k}" data-cur="${esc(mapOpt(f.k, d[f.k]))}"></select>`
       : f.sala ? `<select class="input" name="sala_id"><option value="">— Sem setor / sala —</option>${state.salas.map(s => `<option value="${s.id}" ${salaSel === s.id ? 'selected' : ''}>${esc(s.nome)}${s.lider ? ' · ' + esc(s.lider) : ''}</option>`).join('')}</select>`
       : f.user ? `<div class="user-ac input-icon"><i data-lucide="user-round"></i><input class="input" name="utilizador" value="${esc(d.utilizador || '')}" placeholder="Digite o nome ou escolha da lista" autocomplete="off" spellcheck="false"><button type="button" class="ac-clear" title="Limpar (sem utilizador)"><i data-lucide="x"></i></button></div><small class="ac-hint"></small>`
@@ -715,7 +715,7 @@ function deviceForm(d = null) {
       : `<input class="input" name="${f.k}" ${f.type ? `type="${f.type}" step="0.01" min="0"` : ''} ${f.list ? `list="dl-${f.list}"` : ''} ${f.req ? 'required' : ''} placeholder="${esc(f.ph || '')}" value="${esc(d[f.k])}" autocomplete="off">`}</label>`;
   const m = openModal(`
     <div class="modal-head"><div class="kpi-icon c-primary"><i data-lucide="${isNew ? 'plus' : 'pencil'}"></i></div><div><h2>${isNew ? 'Novo dispositivo' : 'Editar ' + esc(d.patrimonio)}</h2><p>${isNew ? 'Cadastre um notebook ou celular' : 'Altere as informações e salve'}</p></div><button class="icon-btn" data-close><i data-lucide="x"></i></button></div>
-    <form class="modal-body" id="devForm" novalidate>${dl}
+    <form class="modal-body" id="devForm" novalidate autocomplete="off" data-form-type="other">${dl}
       <div class="form-grid">
         <div class="type-switch">
           <label><input type="radio" name="tipo" value="notebook" ${d.tipo === 'notebook' ? 'checked' : ''}><div class="kpi-icon c-blue"><i data-lucide="laptop"></i></div><div><b>Notebook</b><small>Computador portátil</small></div></label>
@@ -747,7 +747,7 @@ function deviceForm(d = null) {
   userAutocomplete(form.utilizador, people.filter(p => !/[?\uFFFD]/.test(p)));
   form.patrimonio.oninput = () => form.patrimonio.dataset.touched = 1;
   $$('[name=tipo]', form).forEach(r => r.onchange = applyTipo); applyTipo();
-  $$('[data-eye2]', form).forEach(b => b.onclick = () => { const i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; });
+  $$('[data-eye2]', form).forEach(b => b.onclick = () => { const i = b.previousElementSibling; i.classList.toggle('masked'); b.innerHTML = '<i data-lucide="' + (i.classList.contains('masked') ? 'eye' : 'eye-off') + '"></i>'; icons(); });
   form.onsubmit = async e => {
     e.preventDefault();
     const fd = new FormData(form); const row = {};
