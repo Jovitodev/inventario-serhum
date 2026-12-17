@@ -1121,3 +1121,12 @@ tbody tr:hover .cfg-chip:not(.empty) { transform: translateY(-1px); }
   .avatar.xl { width: 54px; height: 54px; font-size: 18px; border-radius: 16px; }
   .colab-detail > .colab-sec, .colab-detail > .posse-chain, .colab-detail > p { margin: 16px; }
 }
+/* ---------- Código de convite ---------- */
+.invite-code { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--amber-soft); border: 1px dashed color-mix(in srgb, var(--amber) 55%, transparent); }
+.invite-code > div { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.invite-code small { font-size: 11.5px; font-weight: 600; color: var(--amber); }
+.invite-code b { font-size: 17px; letter-spacing: .22em; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.invite-code b.muted { font-size: 12.5px; letter-spacing: 0; font-family: inherit; font-weight: 500; }
+.invite-code .icon-btn { width: 32px; height: 32px; }
+.invite-code.ok { background: var(--green-soft); border-style: solid; border-color: transparent; color: var(--green); font-size: 12.5px; font-weight: 600; }
+.invite-code.ok svg { width: 16px; height: 16px; }

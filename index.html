@@ -10,7 +10,7 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236366f1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='2' y='4' width='20' height='13' rx='2'/><path d='M2 20h20'/></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=24">
+  <link rel="stylesheet" href="css/style.css?v=25">
   <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js" integrity="sha384-hJnF5AwidE18GSWTAGHv3ByzzvfNZ1Tcx5y1UUV3WkauuMCEzBJBMSwSt/PUPXnM" crossorigin="anonymous"></script>
 </head>
 <body>
@@ -35,6 +35,9 @@
         </label>
         <label class="field" id="pwField"><span>Senha</span>
           <div class="input-icon"><i data-lucide="lock"></i><input type="password" name="password" minlength="6" required placeholder="••••••••" autocomplete="current-password"><button type="button" class="eye" data-eye><i data-lucide="eye"></i></button></div>
+        </label>
+        <label class="field hidden" id="codeField"><span>Código de convite</span>
+          <div class="input-icon"><i data-lucide="ticket"></i><input name="convite" maxlength="12" placeholder="Ex.: K7M2QX" autocomplete="one-time-code" spellcheck="false" style="text-transform:uppercase;letter-spacing:.15em;font-weight:700"></div>
         </label>
         <p class="auth-hint" id="authHint">Acesso restrito a administradores cadastrados.</p>
         <button class="btn primary block" type="submit" id="authSubmit"><span>Entrar</span><i data-lucide="arrow-right"></i></button>
@@ -100,6 +103,6 @@
   <!-- Toasts -->
   <div class="toasts" id="toasts"></div>
 
-  <script type="module" src="js/app.js?v=24"></script>
+  <script type="module" src="js/app.js?v=25"></script>
 </body>
 </html>

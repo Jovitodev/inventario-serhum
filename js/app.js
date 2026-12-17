@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=24';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=25';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -173,7 +173,9 @@ function setAuthMode(mode) {
   $('#authSubmit span').textContent = mode === 'login' ? 'Entrar' : 'Criar minha senha';
   $('#authHint').textContent = mode === 'login'
     ? 'Acesso restrito a administradores cadastrados.'
-    : 'Use o e-mail que foi liberado como administrador e crie sua senha. O acesso é liberado na hora.';
+    : 'Use o e-mail liberado e o código de convite que você recebeu por e-mail. O código vale uma única vez.';
+  $('#codeField').classList.toggle('hidden', mode === 'login');
+  $('[name=convite]').required = mode !== 'login';
   $('#forgotBtn').classList.toggle('hidden', mode !== 'login');
   $('[name=password]').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
 }
@@ -191,7 +193,9 @@ $('#authForm').onsubmit = async e => {
       const { error } = await sb.auth.signInWithPassword({ email, password });
       if (error) throw error;
     } else {
-      const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
+      const convite = String(f.get('convite') || '').trim().toUpperCase();
+      if (!convite) throw new Error('Informe o código de convite recebido por e-mail.');
+      const { data, error } = await sb.auth.signUp({ email, password, options: { data: { convite }, emailRedirectTo: location.origin + location.pathname } });
       if (error) throw error;
       if (!data.session) { toast('success', 'Conta criada!', 'Agora entre com o seu e-mail e a senha que você criou.'); setAuthMode('login'); }
     }
@@ -199,7 +203,7 @@ $('#authForm').onsubmit = async e => {
     const msg = /Invalid login/i.test(err.message) ? 'E-mail ou senha incorretos.'
       : /Email not confirmed/i.test(err.message) ? 'Confirme seu e-mail pelo link recebido antes de entrar.'
       : /already registered/i.test(err.message) ? 'Este e-mail já tem conta. Use "Entrar".'
-      : /saving new user|não foi liberado/i.test(err.message) ? 'Este e-mail não foi liberado por um administrador. Peça a um administrador do inventário para adicioná-lo.'
+      : /saving new user|não foi liberado|convite inválido/i.test(err.message) ? 'E-mail não liberado ou código de convite inválido. Confira o código recebido no e-mail de convite.'
       : err.message;
     toast('error', 'Não foi possível continuar', msg);
     $('.auth-card').animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'translateX(0)' }], { duration: 300 });
@@ -1611,7 +1615,7 @@ function renderAdmins(v) {
   v.innerHTML = `
     <div class="page-head"><div><h1>Administradores</h1><p>Pessoas com acesso ao sistema</p></div>
       ${owner ? `<div class="actions"><button class="btn primary" id="addAdm"><i data-lucide="user-plus"></i> Adicionar administrador</button></div>` : ''}</div>
-    <div class="info-box"><i data-lucide="info"></i><div>Para dar acesso a alguém: <b>1)</b> adicione o e-mail da pessoa aqui; <b>2)</b> ela abre o site, clica em <b>Primeiro acesso</b> e cria a própria senha com esse mesmo e-mail. ${owner ? '' : '<br><b>Somente o administrador principal pode adicionar ou remover administradores.</b>'}</div></div>
+    <div class="info-box"><i data-lucide="info"></i><div>Para dar acesso a alguém: <b>1)</b> adicione o e-mail da pessoa aqui; <b>2)</b> envie o convite (o e-mail já leva o link e o <b>código de convite</b>); <b>3)</b> a pessoa abre o site, clica em <b>Primeiro acesso</b> e cria a senha com o e-mail e o código. O código vale uma única vez. ${owner ? '' : '<br><b>Somente o administrador principal pode adicionar ou remover administradores.</b>'}</div></div>
     <div class="admin-grid">${state.admins.map((a, i) => {
       const isMe = a.email === state.user.email.toLowerCase(), isOwner = a.role === 'owner';
       return `<div class="card admin-card ${isOwner ? 'owner' : ''}" style="animation-delay:${i * 60}ms">
@@ -1624,6 +1628,7 @@ function renderAdmins(v) {
           <small><i data-lucide="mail"></i>${esc(a.email)}</small>
           <small><i data-lucide="calendar"></i>Desde ${new Date(a.created_at).toLocaleDateString('pt-BR')}</small>
         </div>
+        ${hasInviteCol() ? (a.invite_code ? `<div class="invite-code"><div><small>Aguardando primeiro acesso</small>${owner ? `<b>${esc(a.invite_code)}</b>` : '<b class="muted">código com o principal</b>'}</div>${owner ? `<button class="icon-btn" data-copycode="${esc(a.invite_code)}" title="Copiar código"><i data-lucide="copy"></i></button><button class="icon-btn" data-newcode="${esc(a.email)}" title="Gerar novo código (o anterior deixa de valer)"><i data-lucide="refresh-cw"></i></button>` : ''}</div>` : `<div class="invite-code ok"><i data-lucide="badge-check"></i><span>Acesso ativado</span></div>`) : ''}
         ${owner && !isMe ? `<div class="admin-actions">
           <button class="btn ghost sm" data-invite="${esc(a.email)}" title="Enviar convite por e-mail"><i data-lucide="send"></i>Convite</button>
           <button class="btn ghost sm" data-role="${esc(a.email)}" title="${isOwner ? 'Tornar administrador comum' : 'Tornar administrador principal'}"><i data-lucide="${isOwner ? 'arrow-down-circle' : 'crown'}"></i>${isOwner ? 'Comum' : 'Principal'}</button>
@@ -1644,6 +1649,7 @@ function renderAdmins(v) {
     $('#admF', m).onsubmit = async e => {
       e.preventDefault();
       const row = { email: e.target.email.value.trim().toLowerCase(), nome: e.target.nome.value.trim() || null, role: e.target.role.value, added_by: state.user.email };
+      if (hasInviteCol()) row.invite_code = newInviteCode();
       const { data, error } = await sb.from('inv_admins').insert(row).select().single();
       if (error) return toast('error', 'Erro', /duplicate/.test(error.message) ? 'Este e-mail já é administrador.' : error.message);
       state.admins.push(data); route();
@@ -1652,6 +1658,16 @@ function renderAdmins(v) {
     };
   };
   $$('[data-invite]', v).forEach(b => b.onclick = () => inviteModal(state.admins.find(a => a.email === b.dataset.invite)));
+  $$('[data-copycode]', v).forEach(b => b.onclick = async () => { await navigator.clipboard.writeText(b.dataset.copycode); toast('info', 'Código copiado', b.dataset.copycode); });
+  $$('[data-newcode]', v).forEach(b => b.onclick = async () => {
+    const a = state.admins.find(x => x.email === b.dataset.newcode);
+    if (!await confirmBox({ title: 'Gerar novo código?', text: `O código atual de <b>${esc(a.email)}</b> deixa de valer. Envie o novo convite em seguida.`, ok: 'Gerar novo código', danger: false, icon: 'refresh-cw' })) return;
+    const code = newInviteCode();
+    const { error } = await sb.from('inv_admins').update({ invite_code: code }).eq('email', a.email);
+    if (error) return toast('error', 'Erro', error.message);
+    a.invite_code = code; route(); toast('success', 'Novo código gerado', code);
+    setTimeout(() => inviteModal(a), 300);
+  });
   $$('[data-rm]', v).forEach(b => b.onclick = async () => {
     const email = b.dataset.rm;
     if (!await confirmBox({ title: 'Remover acesso?', text: `<b>${esc(email)}</b> não poderá mais acessar o inventário.`, ok: 'Remover', icon: 'user-x' })) return;
@@ -1668,6 +1684,8 @@ function renderAdmins(v) {
 }
 
 /* ================= Convite ================= */
+const newInviteCode = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return [...crypto.getRandomValues(new Uint8Array(6))].map(b => A[b % A.length]).join(''); };
+const hasInviteCol = () => state.admins.some(a => 'invite_code' in a);
 const SITE_URL = 'https://jovitodev.github.io/inventario-serhum/';
 function inviteModal(a) {
   if (!a) return;
@@ -1682,7 +1700,7 @@ Para realizar o primeiro acesso, siga as orientações abaixo:
 
 1. Acesse o sistema pelo endereço: ${SITE_URL}
 2. Selecione a opção "Primeiro acesso".
-3. Informe o e-mail corporativo ${a.email} e cadastre uma senha pessoal.
+3. Informe o e-mail corporativo ${a.email}${a.invite_code ? `, o código de convite ${a.invite_code}` : ''} e cadastre uma senha pessoal.${a.invite_code ? ' O código é pessoal e vale para um único uso.' : ''}
 4. Pronto: o acesso é liberado imediatamente. Nas próximas vezes, utilize a opção "Entrar" com o e-mail e a senha cadastrados.
 
 Ressaltamos que as informações disponíveis no sistema são de uso interno e confidencial, não devendo ser compartilhadas com terceiros.
