@@ -1629,6 +1629,7 @@ function renderAdmins(v) {
           <b>${esc(a.nome || a.email.split('@')[0])}${isMe ? ' <span class="tag c-primary">você</span>' : ''}</b>
           <small><i data-lucide="mail"></i>${esc(a.email)}</small>
           <small><i data-lucide="calendar"></i>Desde ${new Date(a.created_at).toLocaleDateString('pt-BR')}</small>
+          ${hasSistemas() ? `<small><i data-lucide="layout-grid"></i>${isOwner ? 'Todos os aplicativos' : (a.sistemas || []).map(s => SISTEMAS[s] || s).join(' e ')}</small>` : ''}
         </div>
         ${hasInviteCol() ? (a.invite_code ? `<div class="invite-code"><div><small>Aguardando primeiro acesso</small>${owner ? `<b>${esc(a.invite_code)}</b>` : '<b class="muted">código com o principal</b>'}</div>${owner ? `<button class="icon-btn" data-copycode="${esc(a.invite_code)}" title="Copiar código"><i data-lucide="copy"></i></button><button class="icon-btn" data-newcode="${esc(a.email)}" title="Gerar novo código (o anterior deixa de valer)"><i data-lucide="refresh-cw"></i></button>` : ''}</div>` : `<div class="invite-code ok"><i data-lucide="badge-check"></i><span>Acesso ativado</span></div>`) : ''}
         ${owner && !isMe ? `<div class="admin-actions">
@@ -1646,12 +1647,17 @@ function renderAdmins(v) {
         <label class="field"><span>Nome</span><input class="input" name="nome" placeholder="Nome completo"></label>
         <label class="field"><span>E-mail <b>*</b></span><input class="input" type="email" name="email" required placeholder="pessoa@serhum.com.br"></label>
         <label class="field"><span>Permissão</span><select class="input" name="role"><option value="admin">Administrador (ver, cadastrar, editar, excluir)</option><option value="owner">Principal (também gerencia administradores)</option></select></label>
+        ${hasSistemas() ? `<div class="field"><span>Aplicativos liberados</span>${Object.entries(SISTEMAS).map(([k, n]) => `<label style="display:flex;align-items:center;gap:8px;font-weight:400;margin-top:6px"><input type="checkbox" name="sis" value="${k}" ${k === 'inventario' ? 'checked' : ''} style="width:18px;height:18px"> ${n}</label>`).join('')}<small class="muted" style="display:block;margin-top:6px">Para mudar depois, use a tela <a href="${CENTRAL_URL}"><b>Todos os aplicativos</b></a>.</small></div>` : ''}
       </form>
       <div class="modal-foot"><button class="btn ghost" data-close>Cancelar</button><button class="btn primary" form="admF"><i data-lucide="check"></i> Adicionar</button></div>`, 'sm');
     $('#admF', m).onsubmit = async e => {
       e.preventDefault();
       const row = { email: e.target.email.value.trim().toLowerCase(), nome: e.target.nome.value.trim() || null, role: e.target.role.value, added_by: state.user.email };
       if (hasInviteCol()) row.invite_code = newInviteCode();
+      if (hasSistemas()) {
+        row.sistemas = row.role === 'owner' ? Object.keys(SISTEMAS) : [...e.target.querySelectorAll('[name=sis]:checked')].map(c => c.value);
+        if (!row.sistemas.length) return toast('warn', 'Escolha um aplicativo', 'Marque pelo menos um aplicativo para esta pessoa.');
+      }
       const { data, error } = await sb.from('inv_admins').insert(row).select().single();
       if (error) return toast('error', 'Erro', /duplicate/.test(error.message) ? 'Este e-mail já é administrador.' : error.message);
       state.admins.push(data); route();
@@ -1688,6 +1694,10 @@ function renderAdmins(v) {
 /* ================= Convite ================= */
 const newInviteCode = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return [...crypto.getRandomValues(new Uint8Array(6))].map(b => A[b % A.length]).join(''); };
 const hasInviteCol = () => state.admins.some(a => 'invite_code' in a);
+// Acessos por aplicativo (existe depois de rodar o unificar-acessos.sql do Estoque)
+const CENTRAL_URL = 'https://jovitodev.github.io/serhum-apps/';
+const SISTEMAS = { inventario: 'Inventário', estoque: 'Estoque' };
+const hasSistemas = () => state.admins.some(a => 'sistemas' in a);
 const SITE_URL = 'https://jovitodev.github.io/inventario-serhum/';
 function inviteModal(a) {
   if (!a) return;
