@@ -1985,7 +1985,7 @@ enhanceAll(document.body);
 
 /* ================= Aplicativo (PWA) ================= */
 (() => {
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('./sw.js').catch(() => {});
+  // O service worker é registrado em js/versao.js, que também avisa quando há versão nova.
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const btn = $('#installBtn');

@@ -2,8 +2,8 @@
 // - Arquivos do próprio site: busca na rede primeiro (sempre a versão mais nova) e guarda cópia para abrir sem internet.
 // - Bibliotecas e fontes externas: usa a cópia guardada e atualiza em segundo plano.
 // - Dados do banco (Supabase): nunca guarda; sempre direto da rede.
-const CACHE = 'inventario-v3';
-const SHELL = ['./', './index.html', './css/style.css', './js/app.js', './js/config.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
+const CACHE = 'inventario-v4';
+const SHELL = ['./', './index.html', './css/style.css', './js/app.js', './js/versao.js', './js/config.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 const CDN = ['unpkg.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', e => {
