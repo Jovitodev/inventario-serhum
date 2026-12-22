@@ -1629,7 +1629,7 @@ function renderAdmins(v) {
           <b>${esc(a.nome || a.email.split('@')[0])}${isMe ? ' <span class="tag c-primary">você</span>' : ''}</b>
           <small><i data-lucide="mail"></i>${esc(a.email)}</small>
           <small><i data-lucide="calendar"></i>Desde ${new Date(a.created_at).toLocaleDateString('pt-BR')}</small>
-          ${hasSistemas() ? `<small><i data-lucide="layout-grid"></i>${isOwner ? 'Todos os aplicativos' : (a.sistemas || []).map(s => SISTEMAS[s] || s).join(' e ')}</small>` : ''}
+          ${hasSistemas() ? `<small><i data-lucide="layout-grid"></i>${isOwner ? 'Todos os aplicativos' : ((a.sistemas || []).filter(s => SISTEMAS[s]).map(s => SISTEMAS[s]).join(' e ') || 'Só aplicativos com link') + ((a.sistemas || []).some(s => !SISTEMAS[s]) && (a.sistemas || []).some(s => SISTEMAS[s]) ? ' e outros' : '')}</small>` : ''}
         </div>
         ${hasInviteCol() ? (a.invite_code ? `<div class="invite-code"><div><small>Aguardando primeiro acesso</small>${owner ? `<b>${esc(a.invite_code)}</b>` : '<b class="muted">código com o principal</b>'}</div>${owner ? `<button class="icon-btn" data-copycode="${esc(a.invite_code)}" title="Copiar código"><i data-lucide="copy"></i></button><button class="icon-btn" data-newcode="${esc(a.email)}" title="Gerar novo código (o anterior deixa de valer)"><i data-lucide="refresh-cw"></i></button>` : ''}</div>` : `<div class="invite-code ok"><i data-lucide="badge-check"></i><span>Acesso ativado</span></div>`) : ''}
         ${owner && !isMe ? `<div class="admin-actions">
